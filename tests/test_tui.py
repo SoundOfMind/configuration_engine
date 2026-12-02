@@ -62,7 +62,7 @@ async def _test_refresh_devices_preserves_selected_device() -> None:
     async with app.run_test() as pilot:
         device_list = app.query_one("#device-list")
 
-        app.devices = devices
+        app.devices_available = devices
 
         for number, device in enumerate(
             devices,
@@ -84,7 +84,7 @@ async def _test_refresh_devices_preserves_selected_device() -> None:
 
         await app.refresh_devices()
 
-        assert [device.friendly_name for device in app.devices] == [
+        assert [device.friendly_name for device in app.devices_available] == [
             "Alpha",
             "Bravo",
             "Charlie",
@@ -92,7 +92,7 @@ async def _test_refresh_devices_preserves_selected_device() -> None:
 
         assert device_list.index == 1
 
-        assert app.devices[device_list.index].friendly_name == "Bravo"
+        assert app.devices_available[device_list.index].friendly_name == "Bravo"
 
         await pilot.pause()
 
@@ -148,7 +148,7 @@ async def _test_refresh_devices_selects_first_device_when_selected_device_disapp
     async with app.run_test() as pilot:
         device_list = app.query_one("#device-list")
 
-        app.devices = devices
+        app.devices_available = devices
 
         for number, device in enumerate(
             devices,
@@ -170,13 +170,13 @@ async def _test_refresh_devices_selects_first_device_when_selected_device_disapp
 
         await app.refresh_devices()
 
-        assert [device.friendly_name for device in app.devices] == [
+        assert [device.friendly_name for device in app.devices_available] == [
             "Alpha",
             "Charlie",
         ]
 
         assert device_list.index == 0
-        assert app.devices[device_list.index].friendly_name == "Alpha"
+        assert app.devices_available[device_list.index].friendly_name == "Alpha"
 
         await pilot.pause()
 
@@ -190,7 +190,7 @@ def test_refresh_devices_selects_first_device_when_selected_device_disappears() 
 async def _test_load_devices_clears_devices_when_configuration_load_fails() -> None:
     app = ConfigurationApp()
 
-    app.devices = [
+    app.devices_available = [
         DeviceSummary(
             friendly_name="Existing",
             ieee_address="00:11:22:33:44:55:66:01",
@@ -207,7 +207,7 @@ async def _test_load_devices_clears_devices_when_configuration_load_fails() -> N
 
         app.load_devices()
 
-        assert app.devices == []
+        assert app.devices_available == []
 
         instruction = app.query_one("#instruction")
 
@@ -252,7 +252,7 @@ async def _test_device_status_updates_list_item_class() -> None:
     async with app.run_test() as pilot:
         device_list = app.query_one("#device-list")
 
-        app.devices = [device]
+        app.devices_available = [device]
 
         await device_list.append(
             app.make_device_list_item(
@@ -356,7 +356,11 @@ async def _test_command_list_uses_command_ids() -> None:
 
         command_list = app.query_one("#command-list")
 
-        expected_ids = [f"command-{command.name.lower()}" for command in Command]
+        expected_ids = [
+            f"command-{command.name.lower()}"
+            for command in Command
+            if command != Command.NOT_DEFINED
+        ]
 
         actual_ids = [item.id for item in command_list.children]
 
@@ -385,7 +389,7 @@ async def _test_profile_content_scrolls_immediately() -> None:
         return_value=profile,
     ):
         async with app.run_test() as pilot:
-            app.profile_list_profile = "Profile One"
+            app.profile_list_selected_profile = "Profile One"
 
             app.show_profile()
 

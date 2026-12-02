@@ -8,9 +8,9 @@ Rather than manually configuring every similar device through Zigbee2MQTT, Confi
 
 ## Current status
 
-Version 0.1.0 is the first public release.
+Version 1.0.0 is the first stable release.
 
-Configuration Engine has been developed and tested on Windows with:
+Configuration Engine has been developed and tested on Windows 11 and Ubuntu Linux 26.04 with:
 
 - Home Assistant
 - Zigbee2MQTT
@@ -41,12 +41,12 @@ The goal is repeatable configuration rather than ad-hoc device editing.
 
 ## Requirements
 
-- Windows
+- Windows 11 or Linux (tested with Ubuntu 26.04)
 - Python 3.14 or newer
 - A working Zigbee2MQTT installation
 - MQTT access to the Zigbee2MQTT broker
 
-For the 0.1.0 release, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
+For the 0.2.0 release, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
 
 ## Installation
 
@@ -75,7 +75,7 @@ No administrator privileges are required. The installer does not permanently cha
 
 #### Development installation
 
-If you want to develop Configuration Engine or create your own variants, clone the repository instead of using the standard installer:
+If you want to develop Configuration Engine or create your own variants, clone the repository instead of using the standard installer: FIXME - Do standard install and python -m pip install -e ".[dev]" ????????????????
 
     git clone https://github.com/SoundOfMind/configuration_engine.git
 
@@ -107,17 +107,17 @@ Create the virtual environment:
 
 Install Configuration Engine:
 
-    .venv/bin/python -m pip install -e "."
+    .venv/bin/python3 -m pip install -e "."
 
 Start Configuration Engine:
 
-    .venv/bin/python -m configuration_engine.tui
+    .venv/bin/python3 -m configuration_engine.tui
 
 #### Development installation
 
 If you want to develop Configuration Engine or create your own variants, use the same setup with the development dependencies:
 
-    .venv/bin/python -m pip install -e ".[dev]"
+    .venv/bin/python3 -m pip install -e ".[dev]"
 
 ## Updating an Existing Installation
 
@@ -140,12 +140,12 @@ For a development installation:
 For a standard installation:
 
     git pull
-    .venv/bin/python -m pip install -e "."
+    .venv/bin/python3 -m pip install -e "."
 
 For a development installation:
 
     git pull
-    .venv/bin/python -m pip install -e ".[dev]"
+    .venv/bin/python3 -m pip install -e ".[dev]"
 
 ## Starting Configuration Engine
 
@@ -161,13 +161,13 @@ For a development installation, run:
 
 From the repository root:
 
-    .venv/bin/python -m configuration_engine.tui
+    .venv/bin/python3 -m configuration_engine.tui
 
 ## First-time setup
 
 Start Configuration Engine by double-clicking the CE icon, or with:
 
-    python -m configuration_engine.tui
+    python3 -m configuration_engine.tui
 
 On first startup, Configuration Engine asks where it should store its configuration files.
 
@@ -179,12 +179,12 @@ You may select another configuration directory during setup.
 
 Configuration Engine then asks for:
 
-- MQTT host
+- MQTT host FIXME - homeassistant.local if DHCP - ADD option to interface
 - MQTT port
 - MQTT username
 - MQTT password
 
-For a typical Home Assistant/Zigbee2MQTT installation, the MQTT credentials can be found in the Zigbee2MQTT configuration. The in-application Help screen provides the specific instructions used by this project for locating those credentials.
+For a typical Home Assistant/Zigbee2MQTT installation, the MQTT credentials can be found in the Zigbee2MQTT configuration. Installing Studio Code Server in Home Assistant allows exposing these credentials in the zigbee2mqtt configuration.yaml file.
 
 If your Home Assistant or Zigbee2MQTT installation is arranged differently, use the appropriate credentials for your environment.
 
@@ -196,7 +196,7 @@ Configuration Engine stores configuration and credentials separately:
 
 The MQTT password is not stored in `config.yaml`.
 
-The credentials file is protected as read-only by Configuration Engine.
+The credentials file (which contains MQTT password) is protected as read-only by Configuration Engine.
 
 ## Using Configuration Engine
 
@@ -205,11 +205,10 @@ The normal workflow is:
 1. Configure one device using Zigbee2MQTT.
 2. Use Configuration Engine to inspect and analyze the device.
 3. Capture the device configuration as a profile.
-4. Use that profile as the known-good configuration for similar devices.
+4. Use that profile as the known-good base configuration for similar devices.
 5. Apply the profile to another device.
-6. Verify the resulting configuration.
-7. Make any device-specific adjustments in Zigbee2MQTT.
-8. Capture another profile when a useful variation is established.
+6. Make any device-specific adjustments in Zigbee2MQTT.
+7. Capture a device's profile when a useful variation is established.
 
 Configuration Engine does not attempt to replace the normal Zigbee2MQTT interface for individual device settings.
 
@@ -268,9 +267,9 @@ The complete in-application help also contains setup guidance and examples of co
 
 ## Current limitations
 
-Version 0.1.0 is intentionally limited.
+Version 0.2.0 is intentionally limited.
 
-- Windows is the only tested operating system.
+- Windows 11 and Ubuntu 18.04 are the only tested operating systems.
 - The tested environment is Home Assistant with Zigbee2MQTT and Mosquitto.
 - Other MQTT brokers and deployment arrangements have not been tested.
 - Configuration Engine currently focuses on Zigbee2MQTT.
@@ -280,13 +279,13 @@ Version 0.1.0 is intentionally limited.
 
 ## Contributing
 
-Configuration Engine 0.1.0 has been tested on Windows with Home Assistant, Zigbee2MQTT, and the Mosquitto MQTT broker.
+Configuration Engine 0.2.0 has been tested on Windows 11 and Ubuntu 18.04 with Home Assistant, Zigbee2MQTT, and the Mosquitto MQTT broker.
 
 Testing and contributions are welcome, particularly from developers who can help expand Configuration Engine beyond the current tested environment.
 
 Areas of interest include:
 
-- macOS and Linux support
+- macOS support
 - Additional MQTT brokers
 - ZHA (Zigbee Home Automation)
 - Matter

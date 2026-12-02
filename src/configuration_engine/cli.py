@@ -341,7 +341,7 @@ def rename(
         profiles_directory(config.parent),
     )
 
-    repository.rename(
+    repository.rename_profile(
         old_name,
         new_name,
     )
@@ -364,7 +364,7 @@ def delete(
         profiles_directory(config.parent),
     )
 
-    repository.delete(profile_name)
+    repository.delete_profile(profile_name)
 
     typer.echo(f'Profile "{profile_name}" deleted.')
 
