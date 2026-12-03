@@ -1817,21 +1817,22 @@ class ConfigurationApp(App[None]):
     def load_devices(self) -> None:
         """Load and display the available devices."""
 
+        load_error: Exception | None = None
+
         try:
             devices = self._load_devices_from_configuration()
             self.devices_available = sorted(
                 devices,
                 key=lambda device: (device.friendly_name or device.ieee_address).lower(),
             )
-        except (  # FIXME handle this better
+        except (
             OSError,
             ValueError,
             RuntimeError,
             TimeoutError,
         ) as exc:
             self.devices_available = []
-            self.update_instruction(f"Unable to load devices: {exc}", error=True)
-            return
+            load_error = exc
 
         device_list = self.query_one("#device-inventory-list", ListView)
         device_list.clear()
@@ -1854,13 +1855,26 @@ class ConfigurationApp(App[None]):
                 command_list.append(ListItem(Label(command_name), id=f"command-{command_id}"))
 
         command_list.index = Command.PROFILE_LIST
-        self.update_instruction(
-            "Choose a command.\nR: refresh device list\nEsc: exit Configuration Engine"
-        )
 
-        if self.devices_available:
+        if load_error is not None:
+            self.update_instruction(
+                f"Unable to load devices: {load_error}\n"
+                "Choose a command. Press R to retry device discovery.\n"
+                "Esc: exit Configuration Engine",
+                error=True,
+            )
+        elif self.devices_available:
+            self.update_instruction(
+                "Choose a command.\nR: refresh device list\nEsc: exit Configuration Engine"
+            )
             device_list.index = 0
             self.call_after_refresh(device_list.focus)
+        else:
+            self.update_instruction(
+                "No devices found through Zigbee2MQTT.\n"
+                "Choose a command. Device commands require an available device.\n"
+                "R: refresh device list\nEsc: exit Configuration Engine"
+            )
 
     async def refresh_devices(self) -> bool:
         """Refresh and alphabetize the device list."""
@@ -1880,7 +1894,7 @@ class ConfigurationApp(App[None]):
             RuntimeError,
             TimeoutError,
         ) as exc:
-            self.update_instruction(f"Refresh failed: {exc}")
+            self.update_instruction(f"Refresh failed: {exc}", error=True)
             return False
 
         selected_name: str | None = None

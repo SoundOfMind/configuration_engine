@@ -214,6 +214,15 @@ async def _test_load_devices_clears_devices_when_configuration_load_fails() -> N
         assert "Unable to load devices: configuration unavailable" in str(
             instruction.render(),
         )
+        assert instruction.has_class("instruction-error")
+
+        command_list = app.query_one("#command-list")
+        assert command_list.display
+        assert [item.id for item in command_list.children] == [
+            f"command-{command.name.lower()}"
+            for command in Command
+            if command != Command.NOT_DEFINED
+        ]
 
         await pilot.pause()
 
@@ -365,6 +374,9 @@ async def _test_command_list_uses_command_ids() -> None:
         actual_ids = [item.id for item in command_list.children]
 
         assert actual_ids == expected_ids
+        assert "No devices found through Zigbee2MQTT" in str(
+            app.query_one("#instruction").render(),
+        )
 
         await pilot.pause()
 
