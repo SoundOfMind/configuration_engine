@@ -98,31 +98,19 @@ Screen {
     min-height: 0;
 }
 
-#profile-view {
-    display: none;
-    height: 1fr;
-    min-height: 0;
-}
-
-#profile-content {
-    height: auto;
-    padding: 0 1;
-    content-align: left top;
-}
-
 #help-view {
     display: none;
     height: 1fr;
     min-height: 0;
 }
 
-#snapshot-view {
+#detail-view {
     display: none;
     height: 1fr;
     min-height: 0;
 }
 
-#snapshot-content {
+#detail-content {
     height: auto;
     padding: 0 1;
     content-align: left top;

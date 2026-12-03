@@ -271,13 +271,10 @@ class ConfigurationApp(App[None]):
                     with Vertical(id="selection-view"):
                         yield ListView(id="selection-list")
 
-                    with Vertical(id="profile-view"), VerticalScroll(id="profile-content-view"):
-                        yield Static("", id="profile-content")
+                    with VerticalScroll(id="detail-view"):
+                        yield Static("", id="detail-content")
 
                     yield Input(placeholder="Profile name", id="profile-name-input")
-
-                    with VerticalScroll(id="snapshot-view"):
-                        yield Static("", id="snapshot-content")
 
                     yield DataTable(id="compare-view")
 
@@ -475,7 +472,7 @@ class ConfigurationApp(App[None]):
                                 command_list.display = False
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
-                                self.query_one("#profile-view").display = False
+                                self.query_one("#detail-view").display = False
                                 if self.profiles_available:
                                     self.selection_list_mode = SelectionListMode.PROFILE_BROWSER
                                     self.update_instruction("Select a profile.")
@@ -559,7 +556,7 @@ class ConfigurationApp(App[None]):
                                 command_title.display = True
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
-                                self.query_one("#snapshot-view").display = False
+                                self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
@@ -599,7 +596,7 @@ class ConfigurationApp(App[None]):
                                 command_title.display = True
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
-                                self.query_one("#snapshot-view").display = False
+                                self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
@@ -639,7 +636,7 @@ class ConfigurationApp(App[None]):
                                 command_title.display = True
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
-                                self.query_one("#snapshot-view").display = False
+                                self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
@@ -1017,14 +1014,14 @@ class ConfigurationApp(App[None]):
                 f"{property_name}: {profile.values[property_name]}",
             )
 
-        content = self.query_one("#profile-content", Static)
+        content = self.query_one("#detail-content", Static)
         content.update("\n".join(lines))
         self.query_one("#selection-view").display = False
-        self.query_one("#profile-view").display = True
-        profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
-        profile_content_view.scroll_home(animate=False)
+        detail_view = self.query_one("#detail-view", VerticalScroll)
+        detail_view.display = True
+        detail_view.scroll_home(animate=False)
         self.update_instruction("N: Rename   D: Delete   Esc: Back")
-        self.call_after_refresh(profile_content_view.focus)
+        self.call_after_refresh(detail_view.focus)
         return True
 
     async def show_profiles_compare(self) -> bool:
@@ -1140,8 +1137,8 @@ class ConfigurationApp(App[None]):
             profile_name_input.value = ""
             self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
-            profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
-            self.call_after_refresh(profile_content_view.focus)
+            detail_view = self.query_one("#detail-view", VerticalScroll)
+            self.call_after_refresh(detail_view.focus)
             return
 
         if event.key != "enter":
@@ -1220,8 +1217,8 @@ class ConfigurationApp(App[None]):
             self.profile_deleting_active = False
             await self._command_dispatcher(CommandDispatcherDirection.BACK)
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
-            profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
-            self.call_after_refresh(profile_content_view.focus)
+            detail_view = self.query_one("#detail-view", VerticalScroll)
+            self.call_after_refresh(detail_view.focus)
             return False
 
         if event.key != "enter":
@@ -1343,14 +1340,14 @@ class ConfigurationApp(App[None]):
             f"Interview       : {interview}",
         ]
 
-        content = self.query_one("#snapshot-content", Static)
+        content = self.query_one("#detail-content", Static)
         content.update("\n".join(lines))
-        output_view = self.query_one("#snapshot-view", VerticalScroll)
-        output_view.display = True
-        output_view.scroll_home(animate=False)
+        detail_view = self.query_one("#detail-view", VerticalScroll)
+        detail_view.display = True
+        detail_view.scroll_home(animate=False)
         self.update_instruction("Press Esc to return.")
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-        self.call_after_refresh(output_view.focus)
+        self.call_after_refresh(detail_view.focus)
 
     async def show_device_snapshot(self) -> None:
         """Capture and display the current snapshot."""
@@ -1408,14 +1405,14 @@ class ConfigurationApp(App[None]):
         for property_name in sorted(snapshot.values):
             lines.append(f"{property_name:<28} {snapshot.values[property_name]}")
 
-        content = self.query_one("#snapshot-content", Static)
+        content = self.query_one("#detail-content", Static)
         content.update("\n".join(lines))
-        output_view = self.query_one("#snapshot-view", VerticalScroll)
-        output_view.display = True
-        output_view.scroll_home(animate=False)
+        detail_view = self.query_one("#detail-view", VerticalScroll)
+        detail_view.display = True
+        detail_view.scroll_home(animate=False)
         self.update_instruction("Press Esc to return.")
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-        self.call_after_refresh(output_view.focus)
+        self.call_after_refresh(detail_view.focus)
 
     async def show_device_analyze(self) -> None:
         """Display device analysis."""
@@ -1482,14 +1479,14 @@ class ConfigurationApp(App[None]):
                 ]
             )
 
-        content = self.query_one("#snapshot-content", Static)
+        content = self.query_one("#detail-content", Static)
         content.update("\n".join(lines))
-        output_view = self.query_one("#snapshot-view", VerticalScroll)
-        output_view.display = True
-        output_view.scroll_home(animate=False)
+        detail_view = self.query_one("#detail-view", VerticalScroll)
+        detail_view.display = True
+        detail_view.scroll_home(animate=False)
         self.update_instruction("Press Esc to return.")
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-        self.call_after_refresh(output_view.focus)
+        self.call_after_refresh(detail_view.focus)
 
     async def _show_profile_selector(self) -> bool:
         """Populate the shared selection list with profiles for comparison or application."""
@@ -1742,8 +1739,7 @@ class ConfigurationApp(App[None]):
         workspace_ids = [
             "command-list",
             "selection-view",
-            "profile-view",
-            "snapshot-view",
+            "detail-view",
             "compare-view",
         ]
 
@@ -2118,7 +2114,7 @@ class ConfigurationApp(App[None]):
         self.apply_profile = None
         self.query_one("#command-title").display = False
         self.query_one("#selection-view").display = False
-        self.query_one("#profile-view").display = False
+        self.query_one("#detail-view").display = False
         self.selection_list_mode = SelectionListMode.INACTIVE
         profile_name_input = self.query_one("#profile-name-input", Input)
         profile_name_input.display = False

@@ -395,21 +395,21 @@ async def _test_profile_content_scrolls_immediately() -> None:
 
             await pilot.pause()
 
-            profile_content_view = app.query_one(
-                "#profile-content-view",
+            detail_view = app.query_one(
+                "#detail-view",
                 VerticalScroll,
             )
 
-            assert profile_content_view.has_focus
+            assert detail_view.has_focus
 
-            initial_scroll_target_y = profile_content_view.scroll_target_y
+            initial_scroll_target_y = detail_view.scroll_target_y
 
-            profile_content_view.scroll_down(
+            detail_view.scroll_down(
                 animate=False,
                 immediate=True,
             )
 
-            assert profile_content_view.scroll_target_y > initial_scroll_target_y
+            assert detail_view.scroll_target_y > initial_scroll_target_y
 
 
 def test_profile_content_scrolls_immediately() -> None:
