@@ -60,7 +60,7 @@ async def _test_refresh_devices_preserves_selected_device() -> None:
     ]
 
     async with app.run_test() as pilot:
-        device_list = app.query_one("#device-list")
+        device_list = app.query_one("#device-inventory-list")
 
         app.devices_available = devices
 
@@ -146,7 +146,7 @@ async def _test_refresh_devices_selects_first_device_when_selected_device_disapp
     ]
 
     async with app.run_test() as pilot:
-        device_list = app.query_one("#device-list")
+        device_list = app.query_one("#device-inventory-list")
 
         app.devices_available = devices
 
@@ -250,7 +250,7 @@ async def _test_device_status_updates_list_item_class() -> None:
     )
 
     async with app.run_test() as pilot:
-        device_list = app.query_one("#device-list")
+        device_list = app.query_one("#device-inventory-list")
 
         app.devices_available = [device]
 

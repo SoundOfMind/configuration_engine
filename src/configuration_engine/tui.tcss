@@ -31,22 +31,22 @@ Screen {
     padding-left: 1;
 }
 
-#device-list {
+#device-inventory-list {
     height: 1fr;
 }
 
-#device-list > ListItem.-highlight {
+#device-inventory-list > ListItem.-highlight {
     background: transparent;
     color: $text;
     text-style: none;
 }
 
-#device-list > ListItem.-highlight.device-success {
+#device-inventory-list > ListItem.-highlight.device-success {
     color: #00ff00;
     text-style: bold;
 }
 
-#device-list > ListItem.-highlight.device-unavailable {
+#device-inventory-list > ListItem.-highlight.device-unavailable {
     color: orange;
 }
 
@@ -103,7 +103,7 @@ Screen {
     padding: 1;
 }
 
-#capture-device-list {
+#device-selector-list {
     height: 1fr;
     min-height: 0;
 }
@@ -115,19 +115,19 @@ Screen {
     padding: 1;
 }
 
-#compare-profile-list {
+#profile-selector-list {
     height: 1fr;
     min-height: 0;
 }
 
-#profile-list {
+#profile-browser-view {
     display: none;
     height: 1fr;
     min-height: 0;
     padding: 1;
 }
 
-#profile-list-view {
+#profile-browser-list {
     height: 1fr;
     min-height: 0;
 }

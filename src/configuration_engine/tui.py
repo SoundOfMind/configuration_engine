@@ -214,7 +214,7 @@ class ConfigurationApp(App[None]):
     def refresh_device_list_item(self, device_name: str) -> None:
         """Update the displayed status color for a device."""
 
-        device_list = self.query_one("#device-list", ListView)
+        device_list = self.query_one("#device-inventory-list", ListView)
 
         for index, device in enumerate(
             self.devices_available,
@@ -244,7 +244,7 @@ class ConfigurationApp(App[None]):
         with Horizontal(id="main"):
             with Vertical(id="devices"):
                 yield Static("Devices", classes="pane-title")
-                yield ListView(id="device-list")
+                yield ListView(id="device-inventory-list")
                 yield Static("Tab: switch window\n?: help", id="devices-instruction")
 
             with Vertical(id="command"):
@@ -261,13 +261,13 @@ class ConfigurationApp(App[None]):
                         yield Static("No device selected", id="capture-device-value")
 
                     with Vertical(id="device-selector"):
-                        yield ListView(id="capture-device-list")
+                        yield ListView(id="device-selector-list")
 
                     with Vertical(id="profile-selector"):
-                        yield ListView(id="compare-profile-list")
+                        yield ListView(id="profile-selector-list")
 
-                    with Vertical(id="profile-list"):
-                        yield ListView(id="profile-list-view")
+                    with Vertical(id="profile-browser-view"):
+                        yield ListView(id="profile-browser-list")
 
                     with Vertical(id="profile-view"):
                         with VerticalScroll(id="profile-content-view"):
@@ -347,7 +347,7 @@ class ConfigurationApp(App[None]):
     async def _show_device_selector(self) -> None:
         """Populate and display the shared device selector."""
 
-        selector = self.query_one("#capture-device-list", ListView)
+        selector = self.query_one("#device-selector-list", ListView)
         await selector.clear()
 
         for device in self.devices_available:
@@ -362,7 +362,7 @@ class ConfigurationApp(App[None]):
     async def _populate_profile_list(self) -> bool:
         """Populate the profile list from the repository."""
 
-        profile_list = self.query_one("#profile-list-view", ListView)
+        profile_list = self.query_one("#profile-browser-list", ListView)
         await profile_list.clear()
         repository = self.profile_repository()
         self.profiles_available = sorted(repository.list(), key=str.casefold)
@@ -449,11 +449,11 @@ class ConfigurationApp(App[None]):
                                 command_title.display = True
                                 command_list.display = False
                                 self.update_command_title(command_id)
-                                self.query_one("#profile-list").display = True
+                                self.query_one("#profile-browser-view").display = True
                                 self.query_one("#profile-view").display = False
                                 if self.profiles_available:
                                     self.update_instruction("Select a profile.")
-                                    selector = self.query_one("#profile-list-view", ListView)
+                                    selector = self.query_one("#profile-browser-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
                                 else:
@@ -466,7 +466,7 @@ class ConfigurationApp(App[None]):
                                         )
 
                             case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  case "profile-list-view"
+                                # on_list_view_selected()  case "profile-browser-list"
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.show_profile()
 
@@ -537,7 +537,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#capture-device-list", ListView)
+                                    selector = self.query_one("#device-selector-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -576,7 +576,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#capture-device-list", ListView)
+                                    selector = self.query_one("#device-selector-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -615,7 +615,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#capture-device-list", ListView)
+                                    selector = self.query_one("#device-selector-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -658,12 +658,12 @@ class ConfigurationApp(App[None]):
                                 if self.capture_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#capture-device-list", ListView)
+                                    selector = self.query_one("#device-selector-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
                             case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  case "capture-device-list"
+                                # on_list_view_selected()  case "device-selector-list"
                                 if self.capture_device is None:
                                     return
 
@@ -726,7 +726,7 @@ class ConfigurationApp(App[None]):
                                 if self.compare_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#capture-device-list", ListView)
+                                    selector = self.query_one("#device-selector-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -737,7 +737,7 @@ class ConfigurationApp(App[None]):
 
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.query_one("#profile-selector").display = True
-                                self.query_one("#capture-device-list").display = False
+                                self.query_one("#device-selector-list").display = False
                                 self.update_instruction("Select the profile.")
                                 self.update_command_title(
                                     self.active_command.name,
@@ -1002,7 +1002,7 @@ class ConfigurationApp(App[None]):
 
         content = self.query_one("#profile-content", Static)
         content.update("\n".join(lines))
-        self.query_one("#profile-list").display = False
+        self.query_one("#profile-browser-view").display = False
         self.query_one("#profile-view").display = True
         profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
         profile_content_view.scroll_home(animate=False)
@@ -1121,7 +1121,7 @@ class ConfigurationApp(App[None]):
             input_box_rename.display = False
             input_box_rename.value = ""
             self.profile_renaming_active = False
-            selector = self.query_one("#profile-list-view", ListView)
+            selector = self.query_one("#profile-browser-list", ListView)
             selector.display = True
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
             self.call_after_refresh(selector.focus)
@@ -1171,7 +1171,7 @@ class ConfigurationApp(App[None]):
         input_box_rename.value = ""
         self.profile_renaming_active = False
         await self._populate_profile_list()
-        profile_list = self.query_one("#profile-list-view", ListView)
+        profile_list = self.query_one("#profile-browser-list", ListView)
         profiles = repository.list()
         if new_name in profiles:
             profile_list.index = profiles.index(new_name)
@@ -1201,7 +1201,7 @@ class ConfigurationApp(App[None]):
             event.prevent_default()
             await self._command_dispatcher(CommandDispatcherDirection.BACK)
             self.profile_deleting_active = False
-            selector = self.query_one("#profile-list-view", ListView)
+            selector = self.query_one("#profile-browser-list", ListView)
             selector.display = True
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
             self.call_after_refresh(selector.focus)
@@ -1477,7 +1477,7 @@ class ConfigurationApp(App[None]):
     async def _show_profile_selector(self) -> bool:
         """Populate and display the shared profile selector."""
 
-        selector = self.query_one("#compare-profile-list", ListView)
+        selector = self.query_one("#profile-selector-list", ListView)
         await selector.clear()
         repository = self.profile_repository()
         self.profiles_available = []
@@ -1822,7 +1822,7 @@ class ConfigurationApp(App[None]):
             self.update_instruction(f"Unable to load devices: {exc}", error=True)
             return
 
-        device_list = self.query_one("#device-list", ListView)
+        device_list = self.query_one("#device-inventory-list", ListView)
         device_list.clear()
 
         for index, device in enumerate(
@@ -1854,7 +1854,7 @@ class ConfigurationApp(App[None]):
     async def refresh_devices(self) -> bool:
         """Refresh and alphabetize the device list."""
 
-        device_list = self.query_one("#device-list", ListView)
+        device_list = self.query_one("#device-inventory-list", ListView)
         devices_had_focus = device_list.has_focus
 
         try:
@@ -2104,7 +2104,7 @@ class ConfigurationApp(App[None]):
         self.apply_device = None
         self.apply_profile = None
         self.query_one("#command-title").display = False
-        self.query_one("#profile-list").display = False
+        self.query_one("#profile-browser-view").display = False
         self.query_one("#device-selector").display = False
         self.query_one("#profile-selector").display = False
         self.query_one("#capture-form").display = False
@@ -2132,15 +2132,15 @@ class ConfigurationApp(App[None]):
                 else:
                     await self._command_dispatcher_initialize(command)
 
-            case "profile-list-view":
+            case "profile-browser-list":
                 self.profile_list_selected_profile = self.profiles_available[event.index]
                 await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
 
-            case "compare-profile-list":
+            case "profile-selector-list":
                 profile_name = self.profiles_available[event.index]
                 await self._handle_profile_selection(profile_name)
 
-            case "capture-device-list":
+            case "device-selector-list":
                 device = self.devices_available[event.index]
                 await self._handle_device_selection(device)
 
