@@ -5,7 +5,7 @@ from textual.containers import VerticalScroll
 
 from configuration_engine.device_summary import DeviceSummary
 from configuration_engine.profile import Profile
-from configuration_engine.tui import Command, ConfigurationApp
+from configuration_engine.tui import Command, ConfigurationApp, SelectionListMode
 
 
 async def _test_refresh_devices_preserves_selected_device() -> None:
@@ -416,3 +416,89 @@ def test_profile_content_scrolls_immediately() -> None:
     asyncio.run(
         _test_profile_content_scrolls_immediately(),
     )
+
+
+async def _test_device_selector_uses_shared_selection_list() -> None:
+    app = ConfigurationApp()
+    devices = [
+        DeviceSummary(
+            friendly_name="Alpha",
+            ieee_address="00:11:22:33:44:55:66:01",
+            manufacturer="Test",
+            model_id="test-model",
+            firmware="1.0",
+        ),
+        DeviceSummary(
+            friendly_name="Bravo",
+            ieee_address="00:11:22:33:44:55:66:02",
+            manufacturer="Test",
+            model_id="test-model",
+            firmware="1.0",
+        ),
+    ]
+
+    async with app.run_test() as pilot:
+        app.devices_available = devices
+        await app._show_device_selector()
+
+        selection_view = app.query_one("#selection-view")
+        selection_list = app.query_one("#selection-list")
+
+        assert selection_view.display
+        assert app.selection_list_mode == SelectionListMode.DEVICE
+        assert len(selection_list.children) == 2
+        assert selection_list.index == 0
+
+        await pilot.pause()
+
+
+def test_device_selector_uses_shared_selection_list() -> None:
+    asyncio.run(_test_device_selector_uses_shared_selection_list())
+
+
+async def _test_profile_selector_uses_shared_selection_list() -> None:
+    app = ConfigurationApp()
+
+    async with app.run_test() as pilot:
+        app.active_command = Command.PROFILES_COMPARE
+        with patch(
+            "configuration_engine.tui.ProfileRepository.list",
+            return_value=["Profile One", "Profile Two"],
+        ):
+            assert await app._show_profile_selector()
+
+        selection_list = app.query_one("#selection-list")
+        assert app.selection_list_mode == SelectionListMode.PROFILE_SELECTOR
+        assert len(selection_list.children) == 2
+        assert selection_list.index == 0
+
+        await pilot.pause()
+
+
+def test_profile_selector_uses_shared_selection_list() -> None:
+    asyncio.run(_test_profile_selector_uses_shared_selection_list())
+
+
+async def _test_profile_browser_uses_shared_selection_list() -> None:
+    app = ConfigurationApp()
+
+    async with app.run_test() as pilot:
+        with patch(
+            "configuration_engine.tui.ProfileRepository.list",
+            return_value=["Profile One", "Profile Two"],
+        ):
+            assert await app._populate_profile_list()
+
+        selection_view = app.query_one("#selection-view")
+        selection_list = app.query_one("#selection-list")
+
+        assert selection_view.display
+        assert app.selection_list_mode == SelectionListMode.PROFILE_BROWSER
+        assert len(selection_list.children) == 2
+        assert selection_list.index == 0
+
+        await pilot.pause()
+
+
+def test_profile_browser_uses_shared_selection_list() -> None:
+    asyncio.run(_test_profile_browser_uses_shared_selection_list())

@@ -85,6 +85,19 @@ class CommandDispatcherDirection(IntEnum):
     SET = 2
 
 
+class ProfileNameInputMode(IntEnum):
+    INACTIVE = 0
+    CAPTURE = 1
+    RENAME = 2
+
+
+class SelectionListMode(IntEnum):
+    INACTIVE = 0
+    DEVICE = 1
+    PROFILE_SELECTOR = 2
+    PROFILE_BROWSER = 3
+
+
 class ConfigurationApp(App[None]):
     """Interactive Configuration Engine terminal application."""
 
@@ -119,12 +132,12 @@ class ConfigurationApp(App[None]):
         self.profile_list_selected_profile: str | None = None
         self.profile_compare_first: str = ""
         self.profile_compare_second: str = ""
-        self.profile_renaming_active = False
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.profile_deleting_active = False
+        self.selection_list_mode = SelectionListMode.INACTIVE
         self.snapshot_device: str | None = None
         self.capture_device: str | None = None
         self.capture_profile_name = ""
-        self.capture_profile_naming_active = False
         self.compare_model_mismatch_pending = False
         self.compare_device: str | None = None
         self.compare_device_profile: str | None = None
@@ -255,25 +268,13 @@ class ConfigurationApp(App[None]):
                     with VerticalScroll(id="help-view"):
                         yield Static("", id="help-content")
 
-                    with Vertical(id="capture-form"):
-                        yield Input(placeholder="Profile name", id="capture-profile-name-input")
-                        yield Static("From")
-                        yield Static("No device selected", id="capture-device-value")
+                    with Vertical(id="selection-view"):
+                        yield ListView(id="selection-list")
 
-                    with Vertical(id="device-selector"):
-                        yield ListView(id="device-selector-list")
+                    with Vertical(id="profile-view"), VerticalScroll(id="profile-content-view"):
+                        yield Static("", id="profile-content")
 
-                    with Vertical(id="profile-selector"):
-                        yield ListView(id="profile-selector-list")
-
-                    with Vertical(id="profile-browser-view"):
-                        yield ListView(id="profile-browser-list")
-
-                    with Vertical(id="profile-view"):
-                        with VerticalScroll(id="profile-content-view"):
-                            yield Static("", id="profile-content")
-
-                        yield Input(placeholder="New profile name", id="profile-rename-input")
+                    yield Input(placeholder="Profile name", id="profile-name-input")
 
                     with VerticalScroll(id="snapshot-view"):
                         yield Static("", id="snapshot-content")
@@ -284,34 +285,43 @@ class ConfigurationApp(App[None]):
 
     def update_command_title(
         self,
-        command: str | None = None,
+        command_name: str | None = None,
         device: str | None = None,  # if PROFILES_COMPARE, first profile name
         profile: str | None = None,  # if PROFILES_COMPARE, second profile name
     ) -> None:
         """Update the command and context displayed at the top of the pane."""
 
         title = self.query_one("#command-title", Static)
-        if command is None:
+        if command_name is None:
             title.update("")
             return
 
-        lines = [f"Command: [cyan]{command.replace('_', ' ').capitalize()}[/cyan]"]
-        if command == Command.PROFILES_COMPARE.name:
-            if device is not None and profile is not None:
-                lines.append(f"Profiles: [cyan]{device}[/cyan] vs [cyan]{profile}[/cyan]")
-            elif device is not None:
-                lines.append(f"Profile: [cyan]{device}[/cyan]")
-        elif device is not None:
+        lines = [f"Command: [cyan]{command_name.replace('_', ' ').title()}[/cyan]"]
+        if device is not None:
             if profile is None:
-                lines.append(f"Device: [cyan]{device}[/cyan]")
-            elif command == Command.DEVICE_COMPARE.name:
-                lines.append(f"Device: [cyan]{device}[/cyan] vs Profile: [cyan]{profile}[/cyan]")
-            elif command == Command.DEVICE_APPLY.name:
-                lines.append(
-                    f"Device: [cyan]{device}[/cyan] written from Profile: [cyan]{profile}[/cyan]"
-                )
+                if command_name == Command.PROFILES_COMPARE.name:
+                    lines.append(f"Profile: [cyan]{device}[/cyan]")
+                else:
+                    lines.append(f"Device: [cyan]{device}[/cyan]")
             else:
-                lines.append(f"Device: [cyan]{device}[/cyan]")
+                match command_name:
+                    case Command.PROFILES_COMPARE.name:
+                        lines.append(f"Profiles: [cyan]{device}[/cyan] vs [cyan]{profile}[/cyan]")
+
+                    case Command.DEVICE_CAPTURE.name:
+                        lines.append(
+                            f"Profile: [cyan]{profile}[/cyan] captured from Device: [cyan]{device}[/cyan]"
+                        )
+
+                    case Command.DEVICE_COMPARE.name:
+                        lines.append(
+                            f"Device: [cyan]{device}[/cyan] vs Profile: [cyan]{profile}[/cyan]"
+                        )
+
+                    case Command.DEVICE_APPLY.name:
+                        lines.append(
+                            f"Device: [cyan]{device}[/cyan] written from Profile: [cyan]{profile}[/cyan]"
+                        )
 
         title.update("\n".join(lines))
 
@@ -344,38 +354,54 @@ class ConfigurationApp(App[None]):
             "Press Esc to return."
         )
 
+    async def _populate_selection_list(
+        self,
+        items: list[str],
+        mode: SelectionListMode,
+    ) -> ListView:
+        """Populate the shared selection list and record what its items represent."""
+
+        selection_list = self.query_one("#selection-list", ListView)
+        await selection_list.clear()
+        self.selection_list_mode = mode
+
+        for item in items:
+            await selection_list.append(ListItem(Label(item)))
+
+        selection_list.index = 0 if items else None
+        return selection_list
+
     async def _show_device_selector(self) -> None:
-        """Populate and display the shared device selector."""
+        """Populate and display the shared list with available devices."""
 
-        selector = self.query_one("#device-selector-list", ListView)
-        await selector.clear()
+        device_names = [device.friendly_name for device in self.devices_available]
+        selection_list = await self._populate_selection_list(
+            device_names,
+            SelectionListMode.DEVICE,
+        )
+        self.query_one("#selection-view").display = True
+        selection_list.display = True
 
-        for device in self.devices_available:
-            await selector.append(ListItem(Label(device.friendly_name)))
-
-        selector.display = True
-        if self.devices_available:
-            selector.index = 0
-
-        self.call_after_refresh(selector.focus)
+        if device_names:
+            self.call_after_refresh(selection_list.focus)
 
     async def _populate_profile_list(self) -> bool:
-        """Populate the profile list from the repository."""
+        """Populate the shared selection list with profiles available for browsing."""
 
-        profile_list = self.query_one("#profile-browser-list", ListView)
-        await profile_list.clear()
         repository = self.profile_repository()
         self.profiles_available = sorted(repository.list(), key=str.casefold)
+        selection_list = await self._populate_selection_list(
+            self.profiles_available,
+            SelectionListMode.PROFILE_BROWSER,
+        )
+        self.query_one("#selection-view").display = True
+        selection_list.display = True
+
         if not self.profiles_available:
             self.update_instruction("No profiles found. Press Esc to return.")
-            profile_list.display = True
             return False
 
-        for profile_name in self.profiles_available:
-            await profile_list.append(ListItem(Label(profile_name)))
-
-        profile_list.index = 0
-        self.call_after_refresh(profile_list.focus)
+        self.call_after_refresh(selection_list.focus)
         return True
 
     async def _command_dispatcher_initialize(
@@ -438,7 +464,6 @@ class ConfigurationApp(App[None]):
                 ):
                     return
 
-                command_id = self.active_command.name.replace("_", " ").lower()
                 command_title = self.query_one("#command-title", Static)
 
                 match self.active_command:
@@ -448,12 +473,13 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_title.display = True
                                 command_list.display = False
-                                self.update_command_title(command_id)
-                                self.query_one("#profile-browser-view").display = True
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#profile-view").display = False
                                 if self.profiles_available:
+                                    self.selection_list_mode = SelectionListMode.PROFILE_BROWSER
                                     self.update_instruction("Select a profile.")
-                                    selector = self.query_one("#profile-browser-list", ListView)
+                                    selector = self.query_one("#selection-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
                                 else:
@@ -466,7 +492,7 @@ class ConfigurationApp(App[None]):
                                         )
 
                             case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  case "profile-browser-list"
+                                # on_list_view_selected()  case "selection-list"
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.show_profile()
 
@@ -487,8 +513,8 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#profile-selector").display = True
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#compare-view").display = False
                                 self.profile_compare_first = ""
                                 self.profile_compare_second = ""
@@ -499,14 +525,15 @@ class ConfigurationApp(App[None]):
                                 # on_list_view_selected()  _handle_profile_selection()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.update_command_title(
-                                    self.active_command.name, self.profile_compare_first
+                                    self.active_command.name,
+                                    self.profile_compare_first,
                                 )
 
                                 self.update_instruction("Select the second profile.")
 
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_list_view_selected()  _handle_profile_selection()
-                                self.query_one("#profile-selector").display = False
+                                self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.profile_compare_first,
@@ -530,14 +557,15 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#snapshot-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#device-selector-list", ListView)
+                                    self.selection_list_mode = SelectionListMode.DEVICE
+                                    selector = self.query_one("#selection-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -546,7 +574,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     return
 
-                                self.query_one("#device-selector").display = False
+                                self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.snapshot_device,
@@ -569,14 +597,15 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#snapshot-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#device-selector-list", ListView)
+                                    self.selection_list_mode = SelectionListMode.DEVICE
+                                    selector = self.query_one("#selection-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -585,7 +614,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     return
 
-                                self.query_one("#device-selector").display = False
+                                self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name, self.snapshot_device
                                 )
@@ -608,14 +637,15 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#snapshot-view").display = False
                                 self.update_instruction("Select the device.")
                                 if self.snapshot_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#device-selector-list", ListView)
+                                    self.selection_list_mode = SelectionListMode.DEVICE
+                                    selector = self.query_one("#selection-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
@@ -624,7 +654,7 @@ class ConfigurationApp(App[None]):
                                 if self.snapshot_device is None:
                                     return
 
-                                self.query_one("#device-selector").display = False
+                                self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name, self.snapshot_device
                                 )
@@ -648,55 +678,52 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
-                                self.query_one("#capture-form").display = False
-                                self.query_one("#capture-profile-name-input", Input).display = False
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
+                                profile_name_input = self.query_one("#profile-name-input", Input)
+                                profile_name_input.display = False
+                                profile_name_input.value = ""
                                 self.capture_profile_name = ""
-                                self.capture_profile_naming_active = False
+                                self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
                                 self.update_instruction("Select the device.")
                                 if self.capture_device is None:
                                     await self._show_device_selector()
                                 else:
-                                    selector = self.query_one("#device-selector-list", ListView)
+                                    self.selection_list_mode = SelectionListMode.DEVICE
+                                    selector = self.query_one("#selection-list", ListView)
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
 
                             case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  case "device-selector-list"
+                                # on_list_view_selected()  case "selection-list"
                                 if self.capture_device is None:
                                     return
 
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
-                                self.capture_profile_naming_active = True
+                                self.profile_name_input_mode = ProfileNameInputMode.CAPTURE
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.capture_device,
                                 )
 
-                                self.query_one("#device-selector").display = False
-                                self.query_one("#capture-form").display = True
-                                input_box_profile_name = self.query_one(
-                                    "#capture-profile-name-input", Input
-                                )
-
-                                input_box_profile_name.value = ""
-                                input_box_profile_name.display = True
+                                self.query_one("#selection-view").display = False
+                                profile_name_input = self.query_one("#profile-name-input", Input)
+                                profile_name_input.placeholder = "Profile name"
+                                profile_name_input.value = ""
+                                profile_name_input.display = True
                                 self.update_instruction("Enter the profile name, then press Enter.")
-                                self.call_after_refresh(input_box_profile_name.focus)
+                                self.call_after_refresh(profile_name_input.focus)
 
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_key()  capture_profile_naming()
-                                self.capture_profile_naming_active = False
+                                self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.capture_device,
                                     self.capture_profile_name,
                                 )
 
-                                self.query_one("#capture-profile-name-input", Input).display = False
-                                # self.query_one("#device-selector").display = False
-                                # self.query_one("#capture-form").display = True
+                                self.query_one("#profile-name-input", Input).display = False
                                 self.update_instruction("Please wait...")
                                 self.operation_task = asyncio.create_task(
                                     self.device_capture_profile()
@@ -716,19 +743,13 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
-                                self.query_one("#profile-selector").display = False
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.query_one("#compare-view").display = False
                                 self.compare_model_mismatch_pending = False
                                 self.compare_device_profile = None
                                 self.update_instruction("Select the device.")
-                                if self.compare_device is None:
-                                    await self._show_device_selector()
-                                else:
-                                    selector = self.query_one("#device-selector-list", ListView)
-                                    selector.display = True
-                                    self.call_after_refresh(selector.focus)
+                                await self._show_device_selector()
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
@@ -736,8 +757,7 @@ class ConfigurationApp(App[None]):
                                     return
 
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
-                                self.query_one("#profile-selector").display = True
-                                self.query_one("#device-selector-list").display = False
+                                self.query_one("#selection-view").display = True
                                 self.update_instruction("Select the profile.")
                                 self.update_command_title(
                                     self.active_command.name,
@@ -749,7 +769,7 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_list_view_selected()  _handle_profile_selection()
-                                self.query_one("#profile-selector").display = False
+                                self.query_one("#selection-view").display = False
 
                                 self.update_command_title(
                                     self.active_command.name,
@@ -803,9 +823,8 @@ class ConfigurationApp(App[None]):
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_1
                                 command_list.display = False
                                 command_title.display = True
-                                self.update_command_title(command_id)
-                                self.query_one("#device-selector").display = True
-                                self.query_one("#profile-selector").display = False
+                                self.update_command_title(self.active_command.name)
+                                self.query_one("#selection-view").display = True
                                 self.apply_device = None
                                 self.apply_profile = None
                                 self.update_instruction("Select the device.")
@@ -817,8 +836,6 @@ class ConfigurationApp(App[None]):
                                     return
 
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
-                                self.query_one("#device-selector").display = False
-                                self.query_one("#profile-selector").display = True
                                 self.update_instruction("Select the profile.")
                                 self.update_command_title(
                                     self.active_command.name,
@@ -831,7 +848,7 @@ class ConfigurationApp(App[None]):
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_list_view_selected()  _handle_profile_selection()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_3
-                                self.query_one("#profile-selector").display = False
+                                self.query_one("#selection-view").display = False
 
                                 self.update_command_title(
                                     self.active_command.name,
@@ -974,10 +991,10 @@ class ConfigurationApp(App[None]):
             self.show_operation_failure(f"Unable to read profile: {exc}")
             return False
 
-        rename_input = self.query_one("#profile-rename-input", Input)
-        rename_input.value = ""
-        rename_input.display = False
-        self.profile_renaming_active = False
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name_input.value = ""
+        profile_name_input.display = False
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.profile_deleting_active = False
 
         lines: list[str] = [f"Profile: {self.profile_list_selected_profile}"]
@@ -1002,7 +1019,7 @@ class ConfigurationApp(App[None]):
 
         content = self.query_one("#profile-content", Static)
         content.update("\n".join(lines))
-        self.query_one("#profile-browser-view").display = False
+        self.query_one("#selection-view").display = False
         self.query_one("#profile-view").display = True
         profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
         profile_content_view.scroll_home(animate=False)
@@ -1049,7 +1066,7 @@ class ConfigurationApp(App[None]):
                 str(second_value),
             )
 
-        self.query_one("#profile-selector").display = False
+        self.query_one("#selection-view").display = False
         self.update_instruction("Press Esc to close OR Enter for differences.")
         table.display = True
         self.call_after_refresh(table.focus)
@@ -1103,28 +1120,28 @@ class ConfigurationApp(App[None]):
         if self.profile_list_selected_profile is None:
             return
 
-        input_box_rename = self.query_one("#profile-rename-input", Input)
-        input_box_rename.value = self.profile_list_selected_profile
-        input_box_rename.display = True
-        self.profile_renaming_active = True
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name_input.placeholder = "New profile name"
+        profile_name_input.value = self.profile_list_selected_profile
+        profile_name_input.display = True
+        self.profile_name_input_mode = ProfileNameInputMode.RENAME
         self.profile_deleting_active = False
         self.update_instruction("Use a new name and press Enter OR press Esc.")
-        self.call_after_refresh(input_box_rename.focus)
+        self.call_after_refresh(profile_name_input.focus)
 
     async def profile_renaming_2(self, event: events.Key) -> None:
         """Execute profile renaming."""
 
-        input_box_rename = self.query_one("#profile-rename-input", Input)
+        profile_name_input = self.query_one("#profile-name-input", Input)
 
         if event.key == "escape":
             event.prevent_default()
-            input_box_rename.display = False
-            input_box_rename.value = ""
-            self.profile_renaming_active = False
-            selector = self.query_one("#profile-browser-list", ListView)
-            selector.display = True
+            profile_name_input.display = False
+            profile_name_input.value = ""
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
-            self.call_after_refresh(selector.focus)
+            profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
+            self.call_after_refresh(profile_content_view.focus)
             return
 
         if event.key != "enter":
@@ -1134,7 +1151,7 @@ class ConfigurationApp(App[None]):
             return
 
         repository = self.profile_repository()
-        new_name = input_box_rename.value.strip()
+        new_name = profile_name_input.value.strip()
 
         try:
             repository.validate_profile_name(new_name)
@@ -1145,8 +1162,6 @@ class ConfigurationApp(App[None]):
             )
 
             return
-
-        repository = self.profile_repository()
 
         try:
             repository.rename_profile(
@@ -1167,14 +1182,17 @@ class ConfigurationApp(App[None]):
 
         event.prevent_default()
         self.profile_list_selected_profile = new_name
-        input_box_rename.display = False
-        input_box_rename.value = ""
-        self.profile_renaming_active = False
-        await self._populate_profile_list()
-        profile_list = self.query_one("#profile-browser-list", ListView)
-        profiles = repository.list()
-        if new_name in profiles:
-            profile_list.index = profiles.index(new_name)
+        profile_name_input.display = False
+        profile_name_input.value = ""
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
+        self.profiles_available = sorted(repository.list(), key=str.casefold)
+        await self._populate_selection_list(
+            self.profiles_available,
+            SelectionListMode.PROFILE_BROWSER,
+        )
+        profile_list = self.query_one("#selection-list", ListView)
+        if new_name in self.profiles_available:
+            profile_list.index = self.profiles_available.index(new_name)
 
         self.show_profile()
 
@@ -1186,7 +1204,7 @@ class ConfigurationApp(App[None]):
 
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
         self.profile_deleting_active = True
-        self.profile_renaming_active = False
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.update_instruction(
             f"Delete profile {self.profile_list_selected_profile}?\nEnter: Confirm   Esc: Cancel"
         )
@@ -1199,12 +1217,11 @@ class ConfigurationApp(App[None]):
 
         if event.key == "escape":
             event.prevent_default()
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             self.profile_deleting_active = False
-            selector = self.query_one("#profile-browser-list", ListView)
-            selector.display = True
+            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             self.update_instruction("N: Rename   D: Delete   Esc: Back")
-            self.call_after_refresh(selector.focus)
+            profile_content_view = self.query_one("#profile-content-view", VerticalScroll)
+            self.call_after_refresh(profile_content_view.focus)
             return False
 
         if event.key != "enter":
@@ -1239,8 +1256,8 @@ class ConfigurationApp(App[None]):
         if event.key != "enter":
             return
 
-        input_box_profile_name = self.query_one("#capture-profile-name-input", Input)
-        profile_name = input_box_profile_name.value.strip()
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name = profile_name_input.value.strip()
 
         try:
             repository = self.profile_repository()
@@ -1254,7 +1271,7 @@ class ConfigurationApp(App[None]):
             return
 
         if repository.exists(profile_name):
-            if self.capture_profile_name == profile_name:
+            if self.capture_profile_name == profile_name:  # overwrite existing profile
                 await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             else:
                 self.capture_profile_name = profile_name
@@ -1475,13 +1492,15 @@ class ConfigurationApp(App[None]):
         self.call_after_refresh(output_view.focus)
 
     async def _show_profile_selector(self) -> bool:
-        """Populate and display the shared profile selector."""
+        """Populate the shared selection list with profiles for comparison or application."""
 
-        selector = self.query_one("#profile-selector-list", ListView)
-        await selector.clear()
         repository = self.profile_repository()
-        self.profiles_available = []
         self.profiles_available = sorted(repository.list(), key=str.casefold)
+        await self._populate_selection_list(
+            self.profiles_available,
+            SelectionListMode.PROFILE_SELECTOR,
+        )
+
         if not self.profiles_available:
             self.update_instruction("No profiles found. Press Esc to return.")
             return False
@@ -1492,16 +1511,13 @@ class ConfigurationApp(App[None]):
             )
             return False
 
-        for profile_name in self.profiles_available:
-            await selector.append(ListItem(Label(profile_name)))
-
         if self.active_command == Command.PROFILES_COMPARE:
             self.update_instruction("Select the first profile.")
         else:
             self.update_instruction("Select a profile.")
 
-        selector.index = 0
-        self.call_after_refresh(selector.focus)
+        selection_list = self.query_one("#selection-list", ListView)
+        self.call_after_refresh(selection_list.focus)
         return True
 
     async def show_compare_device(self) -> None:
@@ -1725,9 +1741,8 @@ class ConfigurationApp(App[None]):
 
         workspace_ids = [
             "command-list",
-            "capture-form",
-            "device-selector",
-            "profile-selector",
+            "selection-view",
+            "profile-view",
             "snapshot-view",
             "compare-view",
         ]
@@ -2041,7 +2056,6 @@ class ConfigurationApp(App[None]):
 
             case Command.DEVICE_CAPTURE:
                 self.capture_device = device.friendly_name
-                self.query_one("#capture-device-value", Static).update(device.friendly_name)
                 await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
 
             case Command.DEVICE_COMPARE:
@@ -2092,22 +2106,23 @@ class ConfigurationApp(App[None]):
         self.profile_list_selected_profile = None
         self.profile_compare_first = ""
         self.profile_compare_second = ""
-        self.profile_renaming_active = False
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.profile_deleting_active = False
         self.snapshot_device = None
         self.capture_device = None
         self.capture_profile_name = ""
-        self.capture_profile_naming_active = False
         self.compare_model_mismatch_pending = False
         self.compare_device = None
         self.compare_device_profile = None
         self.apply_device = None
         self.apply_profile = None
         self.query_one("#command-title").display = False
-        self.query_one("#profile-browser-view").display = False
-        self.query_one("#device-selector").display = False
-        self.query_one("#profile-selector").display = False
-        self.query_one("#capture-form").display = False
+        self.query_one("#selection-view").display = False
+        self.query_one("#profile-view").display = False
+        self.selection_list_mode = SelectionListMode.INACTIVE
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name_input.display = False
+        profile_name_input.value = ""
         self.query_one("#compare-view").display = False
 
         self.update_command_title()
@@ -2132,23 +2147,40 @@ class ConfigurationApp(App[None]):
                 else:
                     await self._command_dispatcher_initialize(command)
 
-            case "profile-browser-list":
-                self.profile_list_selected_profile = self.profiles_available[event.index]
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+            case "selection-list":
+                match self.selection_list_mode:
+                    case SelectionListMode.DEVICE:
+                        device = self.devices_available[event.index]
+                        await self._handle_device_selection(device)
 
-            case "profile-selector-list":
-                profile_name = self.profiles_available[event.index]
-                await self._handle_profile_selection(profile_name)
+                    case SelectionListMode.PROFILE_SELECTOR:
+                        profile_name = self.profiles_available[event.index]
+                        await self._handle_profile_selection(profile_name)
 
-            case "device-selector-list":
-                device = self.devices_available[event.index]
-                await self._handle_device_selection(device)
+                    case SelectionListMode.PROFILE_BROWSER:
+                        self.profile_list_selected_profile = self.profiles_available[event.index]
+                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
 
     async def on_key(
         self,
         event: events.Key,
     ) -> None:
         """Handle keyboard input for command selection and command actions."""
+
+        # Give an active text field first chance to receive ordinary keystrokes.
+        if self.profile_name_input_mode == ProfileNameInputMode.RENAME:
+            await self.profile_renaming_2(event)
+            return
+
+        if self.profile_name_input_mode == ProfileNameInputMode.CAPTURE:
+            await self.capture_profile_naming(event)
+            return
+
+        if self.profile_deleting_active:
+            if await self.profile_deleting_2(event):
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            return
 
         if event.key == "question mark":
             event.prevent_default()
@@ -2178,20 +2210,6 @@ class ConfigurationApp(App[None]):
                 else:
                     await self.profile_deleting_1(event)
 
-            return
-
-        if self.profile_renaming_active:
-            await self.profile_renaming_2(event)
-            return
-
-        if self.profile_deleting_active:
-            if await self.profile_deleting_2(event):
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            return
-
-        if self.capture_profile_naming_active:
-            await self.capture_profile_naming(event)
             return
 
         # ------------------------------------------------------------
