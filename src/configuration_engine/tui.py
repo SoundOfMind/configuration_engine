@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
 from enum import IntEnum
 from importlib.resources import files
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from rich.console import ConsoleRenderable, RichCast
 from textual import events
@@ -12,7 +13,9 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Unmount
+from textual.screen import ModalScreen
 from textual.widgets import (
+    Button,
     DataTable,
     Header,
     Input,
@@ -98,6 +101,79 @@ class SelectionListMode(IntEnum):
     PROFILE_BROWSER = 3
 
 
+class ExitConfirmationScreen(ModalScreen[bool]):
+    """Ask the user to confirm exiting Configuration Engine."""
+
+    ESCAPE_TO_MINIMIZE = False
+
+    BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
+        Binding("escape", "stay", "Stay", show=False, priority=True),
+    ]
+
+    DEFAULT_CSS = """
+    ExitConfirmationScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #exit-confirmation-dialog {
+        width: 56;
+        height: auto;
+        border: round $accent;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #exit-confirmation-title {
+        height: auto;
+        text-style: bold;
+        content-align: center middle;
+        margin-bottom: 1;
+    }
+
+    #exit-confirmation-message {
+        height: auto;
+        content-align: center middle;
+        margin-bottom: 1;
+    }
+
+    #exit-confirmation-buttons {
+        height: 3;
+        align: center middle;
+    }
+
+    #exit-confirmation-buttons Button {
+        margin: 0 1;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="exit-confirmation-dialog"):
+            yield Static("Exit Configuration Engine?", id="exit-confirmation-title")
+            yield Static(
+                "Are you sure you want to exit?",
+                id="exit-confirmation-message",
+            )
+            with Horizontal(id="exit-confirmation-buttons"):
+                yield Button("Stay", id="stay", variant="primary")
+                yield Button("Exit", id="exit", variant="error")
+
+    def on_mount(self) -> None:
+        """Default focus to the safe choice."""
+
+        self.query_one("#stay", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Dismiss the dialog with the user's explicit choice."""
+
+        self.dismiss(event.button.id == "exit")
+
+    def action_stay(self) -> None:
+        """Treat Escape as a decision to stay in the application."""
+
+        self.dismiss(False)
+
+
 class ConfigurationApp(App[None]):
     """Interactive Configuration Engine terminal application."""
 
@@ -125,6 +201,7 @@ class ConfigurationApp(App[None]):
         self.operation_failed = False
         self.operation_abandoned = False
         self.operation_task: asyncio.Task[None] | None = None
+        self.exit_confirmation_open = False
         self.device_status: dict[str, str] = {}
         self.application_lock: FileLock | None = None
         self.devices_available: list[DeviceSummary] = []
@@ -435,6 +512,38 @@ class ConfigurationApp(App[None]):
 
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
 
+    def _start_operation(
+        self,
+        operation: Coroutine[Any, Any, None],
+        progress: CommandProgress,
+    ) -> None:
+        """Start an operation with its running state set before it can yield."""
+
+        self.operation_abandoned = False
+        self._command_progress = progress
+        self.operation_task = asyncio.create_task(self._run_operation(operation))
+
+    async def _run_operation(self, operation: Coroutine[Any, Any, None]) -> None:
+        """Run an operation and finalize any pending abandonment after it ends."""
+
+        try:
+            await operation
+        finally:
+            if self.operation_abandoned:
+                self._return_to_command_list()
+
+            if self.operation_task is asyncio.current_task():
+                self.operation_task = None
+
+    def _finish_abandoned_operation(self) -> bool:
+        """Return to the command list after an abandoned operation has finished."""
+
+        if not self.operation_abandoned:
+            return False
+
+        self._return_to_command_list()
+        return True
+
     async def _command_dispatcher(
         self,
         direction: CommandDispatcherDirection,
@@ -576,7 +685,10 @@ class ConfigurationApp(App[None]):
                                 )
 
                                 self.update_instruction("Please wait...")
-                                self.operation_task = asyncio.create_task(self.show_device_info())
+                                self._start_operation(
+                                    self.show_device_info(),
+                                    CommandProgress.WAITING_FOR_READ_1,
+                                )
 
                             case (
                                 CommandProgress.WAITING_FOR_READ_1
@@ -616,8 +728,9 @@ class ConfigurationApp(App[None]):
                                 )
 
                                 self.update_instruction("Please wait...")
-                                self.operation_task = asyncio.create_task(
-                                    self.show_device_snapshot()
+                                self._start_operation(
+                                    self.show_device_snapshot(),
+                                    CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
                                 )
 
                             case (
@@ -658,8 +771,9 @@ class ConfigurationApp(App[None]):
                                 )
 
                                 self.update_instruction("Please wait...")
-                                self.operation_task = asyncio.create_task(
-                                    self.show_device_analyze()
+                                self._start_operation(
+                                    self.show_device_analyze(),
+                                    CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
                                 )
 
                             case (
@@ -723,8 +837,9 @@ class ConfigurationApp(App[None]):
 
                                 self.query_one("#profile-name-input", Input).display = False
                                 self.update_instruction("Please wait...")
-                                self.operation_task = asyncio.create_task(
-                                    self.device_capture_profile()
+                                self._start_operation(
+                                    self.device_capture_profile(),
+                                    CommandProgress.WAITING_FOR_READ_1,
                                 )
 
                             case (
@@ -793,16 +908,18 @@ class ConfigurationApp(App[None]):
                                 else:
                                     self.query_one("#compare-view").display = True
                                     self.update_instruction("Please wait...")
-                                    self.operation_task = asyncio.create_task(
-                                        self.show_compare_device()
+                                    self._start_operation(
+                                        self.show_compare_device(),
+                                        CommandProgress.WAITING_FOR_READ_1,
                                     )
 
                             case CommandProgress.WAITING_FOR_USER_3:
                                 # on_key()  case Command.DEVICE_COMPARE:
                                 self.query_one("#compare-view").display = True
                                 self.update_instruction("Please wait...")
-                                self.operation_task = asyncio.create_task(
-                                    self.show_compare_device()
+                                self._start_operation(
+                                    self.show_compare_device(),
+                                    CommandProgress.WAITING_FOR_READ_1,
                                 )
 
                             case (
@@ -854,7 +971,10 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_3:
                                 # on_key()  case Command.DEVICE_APPLY:
-                                self.operation_task = asyncio.create_task(self.show_apply())
+                                self._start_operation(
+                                    self.show_apply(),
+                                    CommandProgress.WAITING_FOR_READ_1,
+                                )
 
                             case (
                                 CommandProgress.WAITING_FOR_READ_1
@@ -887,15 +1007,17 @@ class ConfigurationApp(App[None]):
                             self.command_progress == CommandProgress.WAITING_FOR_READ_1
                             or self.command_progress == CommandProgress.WAITING_FOR_READ_WRITE_FINAL
                         ):
-                            self.operation_abandoned = True
-                            if self.operation_task is not None and not self.operation_task.done():
-                                self.operation_task.cancel()
+                            if not self.operation_abandoned:
+                                self.operation_abandoned = True
+                                self.update_instruction(
+                                    "Finishing the current operation before returning "
+                                    "to the command list.\n"
+                                    "The result will be discarded; please wait."
+                                )
 
-                            self.operation_task = None
-                            self._return_to_command_list()
                             return
 
-                    case Command.DEVICE_APPLY:  # FIXME - Still not quite sure about this
+                    case Command.DEVICE_APPLY:  # Never interrupt a profile apply.
                         if (
                             self.command_progress == CommandProgress.WAITING_FOR_READ_1
                             or self.command_progress == CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -980,6 +1102,7 @@ class ConfigurationApp(App[None]):
         self._command_progress = CommandProgress.INACTIVE
         self.operation_failed = False
         self.operation_abandoned = False
+        self.operation_task = None
         self.devices_available = []
         self.profiles_available = []
         self.profile_list_selected_profile = None
@@ -1319,36 +1442,39 @@ class ConfigurationApp(App[None]):
         if self.snapshot_device is None:
             return
 
-        self.operation_abandoned = False
-        await asyncio.sleep(0)
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
             )
 
             await asyncio.sleep(0)
+            if self._finish_abandoned_operation():
+                return
+
             engine = ConfigurationEngine.from_file(self.configuration_path())
             info = await asyncio.to_thread(engine.info, self.snapshot_device)
+            if self._finish_abandoned_operation():
+                return
+
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
             )
 
             definition = await asyncio.to_thread(engine.definition, self.snapshot_device)
             self.mark_device_success(self.snapshot_device)
+            if self._finish_abandoned_operation():
+                return
         except (
             ValueError,
             OSError,
             TimeoutError,
         ) as exc:
             self.mark_device_unavailable(self.snapshot_device)
+            if self._finish_abandoned_operation():
+                return
+
             self.show_operation_failure(f"DeviceInfo failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             return
 
         supported = "Yes" if info.supported else "No"
@@ -1385,15 +1511,15 @@ class ConfigurationApp(App[None]):
         if self.snapshot_device is None:
             return
 
-        self.operation_abandoned = False
-        await asyncio.sleep(0)
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
             )
 
             await asyncio.sleep(0)
+            if self._finish_abandoned_operation():
+                return
+
             engine = ConfigurationEngine.from_file(self.configuration_path())
             snapshot = await asyncio.to_thread(
                 engine.snapshot,
@@ -1402,19 +1528,19 @@ class ConfigurationApp(App[None]):
 
             self.mark_device_success(self.snapshot_device)
 
+            if self._finish_abandoned_operation():
+                return
+
         except (
             ValueError,
             OSError,
             TimeoutError,
         ) as exc:
             self.mark_device_unavailable(self.snapshot_device)
+            if self._finish_abandoned_operation():
+                return
             self.show_operation_failure(f"Device Snapshot failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             return
 
         lines = [
@@ -1450,9 +1576,6 @@ class ConfigurationApp(App[None]):
         if self.snapshot_device is None:
             return
 
-        self.operation_abandoned = False
-        await asyncio.sleep(0)
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -1466,19 +1589,19 @@ class ConfigurationApp(App[None]):
 
             self.mark_device_success(self.snapshot_device)
 
+            if self._finish_abandoned_operation():
+                return
+
         except (
             ValueError,
             OSError,
             TimeoutError,
         ) as exc:
             self.mark_device_unavailable(self.snapshot_device)
+            if self._finish_abandoned_operation():
+                return
             self.show_operation_failure(f"Device Analyze failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             return
 
         lines = []
@@ -1565,9 +1688,6 @@ class ConfigurationApp(App[None]):
         if self.capture_device is None:
             return
 
-        self.operation_abandoned = False
-        await asyncio.sleep(0)
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
@@ -1576,6 +1696,9 @@ class ConfigurationApp(App[None]):
             engine = ConfigurationEngine.from_file(self.configuration_path())
             profile = await asyncio.to_thread(engine.capture, self.capture_device)
             self.mark_device_success(self.capture_device)
+            if self._finish_abandoned_operation():
+                return
+
             repository = self.profile_repository()
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -1588,13 +1711,11 @@ class ConfigurationApp(App[None]):
             TimeoutError,
         ) as exc:
             self.mark_device_unavailable(self.capture_device)
+            if self._finish_abandoned_operation():
+                return
+
             self.show_operation_failure(f"Capture failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             return
 
         self.update_instruction(
@@ -1642,8 +1763,6 @@ class ConfigurationApp(App[None]):
         if self.compare_device_profile is None:
             return
 
-        self.operation_abandoned = False
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
@@ -1657,6 +1776,9 @@ class ConfigurationApp(App[None]):
             )
 
             await asyncio.sleep(0)
+            if self._finish_abandoned_operation():
+                return
+
             difference = await asyncio.to_thread(
                 engine.compare,
                 self.compare_device,
@@ -1664,19 +1786,19 @@ class ConfigurationApp(App[None]):
             )
 
             self.mark_device_success(self.compare_device)
+            if self._finish_abandoned_operation():
+                return
         except (
             ValueError,
             OSError,
             TimeoutError,
         ) as exc:
             self.mark_device_unavailable(self.compare_device)
+            if self._finish_abandoned_operation():
+                return
+
             self.show_operation_failure(f"Compare failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
             return
 
         table = self.query_one("#compare-view", DataTable)
@@ -1752,7 +1874,6 @@ class ConfigurationApp(App[None]):
             "Please wait... Note that Esc is ignored until the command completes.",
         )
 
-        # self.operation_abandoned = False # FIXME - Not needed
         await asyncio.sleep(0)
 
         try:
@@ -1782,11 +1903,6 @@ class ConfigurationApp(App[None]):
             self.mark_device_unavailable(apply_device)
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
-
-            # if self.operation_abandoned: # FIXME - Not needed
-            #     self.operation_abandoned = False
-            #     await self._command_dispatcher(CommandDispatcherDirection.BACK)
-            #     return
 
         if difference.is_empty:
             self.update_instruction("No changes were required.\nPress Esc to return.")
@@ -2273,7 +2389,10 @@ class ConfigurationApp(App[None]):
         self.push_screen(SettingsScreen(self.configuration_directory), self._program_setup_complete)
 
     async def action_back(self) -> None:
-        """Return to the previous interface level."""
+        """Return to the previous interface level or request application exit."""
+
+        if self.exit_confirmation_open:
+            return
 
         help_view = self.query_one("#help-view", VerticalScroll)
         if help_view.display:
@@ -2286,10 +2405,21 @@ class ConfigurationApp(App[None]):
             return
 
         # ------------------------------------------------------------
-        # Nothing active -> exit application
+        # Nothing active -> require an explicit exit confirmation
         # ------------------------------------------------------------
 
-        self.exit()
+        self.exit_confirmation_open = True
+        self.push_screen(
+            ExitConfirmationScreen(),
+            self._exit_confirmation_complete,
+        )
+
+    def _exit_confirmation_complete(self, confirmed: bool | None) -> None:
+        """Exit only after the user explicitly chooses the Exit button."""
+
+        self.exit_confirmation_open = False
+        if confirmed:
+            self.exit()
 
     def exit(
         self,
