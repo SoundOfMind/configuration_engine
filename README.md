@@ -46,7 +46,7 @@ The goal is repeatable configuration rather than ad-hoc device editing.
 - A working Zigbee2MQTT installation
 - MQTT access to the Zigbee2MQTT broker
 
-For the 0.2.0 release, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
+For the 1.0.0 release, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
 
 ## Installation
 
@@ -267,9 +267,9 @@ The complete in-application help also contains setup guidance and examples of co
 
 ## Current limitations
 
-Version 0.2.0 is intentionally limited.
+Version 1.0.0 is intentionally limited.
 
-- Windows 11 and Ubuntu 18.04 are the only tested operating systems.
+- Windows 11 and Ubuntu 26.04 are the only tested operating systems.
 - The tested environment is Home Assistant with Zigbee2MQTT and Mosquitto.
 - Other MQTT brokers and deployment arrangements have not been tested.
 - Configuration Engine currently focuses on Zigbee2MQTT.
@@ -279,7 +279,7 @@ Version 0.2.0 is intentionally limited.
 
 ## Contributing
 
-Configuration Engine 0.2.0 has been tested on Windows 11 and Ubuntu 18.04 with Home Assistant, Zigbee2MQTT, and the Mosquitto MQTT broker.
+Configuration Engine 1.0.0 has been tested on Windows 11 and Ubuntu 26.04 with Home Assistant, Zigbee2MQTT, and the Mosquitto MQTT broker.
 
 Testing and contributions are welcome, particularly from developers who can help expand Configuration Engine beyond the current tested environment.
 
