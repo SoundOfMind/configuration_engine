@@ -17,7 +17,10 @@ from configuration_engine.device_snapshot import DeviceSnapshot
 from configuration_engine.device_summary import DeviceSummary
 from configuration_engine.profile import Profile
 from configuration_engine.profile_applier import ProfileApplier
-from configuration_engine.profile_difference import ProfileDifference
+from configuration_engine.profile_difference import (
+    ProfileApplyResult,
+    ProfileDifference,
+)
 from configuration_engine.profile_filter import ProfileFilter
 from configuration_engine.property_filter import PropertyFilter
 
@@ -150,7 +153,7 @@ class ConfigurationEngine:
         profile: Profile,
         timeout: float = 45.0,
         on_progress: Callable[[str], None] | None = None,
-    ) -> ProfileDifference:
+    ) -> ProfileApplyResult:
         """Apply a profile to a device."""
 
         current = self.capture(

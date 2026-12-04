@@ -27,3 +27,11 @@ class ProfileDifference:
     def __len__(self) -> int:
         """Return the number of property differences."""
         return len(self.differences)
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileApplyResult:
+    """Result of applying and verifying a profile."""
+
+    difference: ProfileDifference
+    verified: bool

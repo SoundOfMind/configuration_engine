@@ -279,24 +279,29 @@ def apply(
 
     profile = repository.read(profile_name)
 
-    profile_difference = engine.apply(
+    apply_result = engine.apply(
         device,
         profile,
     )
 
-    if profile_difference.is_empty:
+    difference = apply_result.difference
+
+    if difference.is_empty:
         typer.echo("Profile already matches.")
         typer.echo("No changes required.")
         return
 
-    typer.echo(f"{len(profile_difference.differences)} change(s) applied.")
-    typer.echo()
-
-    for item in profile_difference.differences:
-        typer.echo(f"✓ {item.property_name}: {item.current_value} → {item.desired_value}")
+    for item in difference.differences:
+        typer.echo(f"{item.property_name}: {item.current_value} -> {item.desired_value}")
 
     typer.echo()
-    typer.echo("Profile applied successfully.")
+
+    if apply_result.verified:
+        typer.echo(f"{len(difference.differences)} change(s) applied.")
+        typer.echo("Profile applied and verified successfully.")
+    else:
+        typer.echo(f"{len(difference.differences)} change(s) could not be verified.")
+        typer.echo("The device may not have accepted all requested settings.")
 
 
 @app.command()

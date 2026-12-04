@@ -42,7 +42,7 @@ from configuration_engine.locks import (
     FileLock,
     LockUnavailableError,
 )
-from configuration_engine.profile_difference import ProfileDifference
+from configuration_engine.profile_difference import ProfileApplyResult
 from configuration_engine.profile_repository import ProfileRepository
 from configuration_engine.settings import SettingsScreen
 from configuration_engine.startup import StartupScreen
@@ -938,6 +938,7 @@ class ConfigurationApp(App[None]):
                                 command_title.display = True
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
+                                self.query_one("#compare-view").display = False
                                 self.apply_device = None
                                 self.apply_profile = None
                                 self.update_instruction("Select the device.")
@@ -1886,15 +1887,19 @@ class ConfigurationApp(App[None]):
             def update_apply_progress(message: str) -> None:
                 self.call_from_thread(self.update_instruction, message)
 
-            def run_apply() -> ProfileDifference:
+            def run_apply() -> ProfileApplyResult:
                 return engine.apply(
                     apply_device,
                     profile,
                     on_progress=update_apply_progress,
                 )
 
-            difference = await asyncio.to_thread(run_apply)
-            self.mark_device_success(apply_device)
+            apply_result = await asyncio.to_thread(run_apply)
+            difference = apply_result.difference
+
+            if apply_result.verified:
+                self.mark_device_success(apply_device)
+
         except (
             ValueError,
             OSError,
@@ -1904,14 +1909,39 @@ class ConfigurationApp(App[None]):
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
 
+        table = self.query_one("#compare-view", DataTable)
+        table.clear(columns=True)
+        table.add_column("Property", width=32)
+        table.add_column(
+            "Original" if apply_result.verified else "Observed",
+            width=30,
+        )
+        table.add_column("Requested", width=30)
+
         if difference.is_empty:
-            self.update_instruction("No changes were required.\nPress Esc to return.")
+            table.add_row("Device already matches profile.", "", "")
+            message = "No changes were required."
         else:
-            self.update_instruction(
-                f"Applied all {len(difference)} settings successfully.\nPress Esc to return."
-            )
+            for item in difference.differences:
+                table.add_row(
+                    item.property_name,
+                    str(item.current_value),
+                    str(item.desired_value),
+                )
+
+            if apply_result.verified:
+                message = f"Applied and verified all {len(difference)} settings."
+            else:
+                message = (
+                    f"{len(difference)} settings could not be verified. "
+                    "Values shown are those observed at timeout."
+                )
+
+        table.display = True
+        self.update_instruction(f"{message}\nPress Esc to return.")
 
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+        self.call_after_refresh(table.focus)
 
     def _load_devices_from_configuration(self) -> list[DeviceSummary]:
         """Load devices from the current configuration."""

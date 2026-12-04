@@ -119,9 +119,10 @@ def test_apply_returns_applied_differences() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"
@@ -239,7 +240,8 @@ def test_profile_applier_does_not_write_when_profiles_match() -> None:
         timeout=45.0,
     )
 
-    assert difference.is_empty
+    assert difference.verified
+    assert difference.difference.is_empty
     assert backend.set_calls == []
 
 
@@ -270,9 +272,10 @@ def test_profile_applier_writes_and_verifies_changes() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"
@@ -338,7 +341,8 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
 
 def test_profile_applier_returns_remaining_changes_on_timeout(
@@ -388,9 +392,10 @@ def test_profile_applier_returns_remaining_changes_on_timeout(
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert not difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from configuration_engine.backend import Backend
 from configuration_engine.profile import Profile
 from configuration_engine.profile_difference import (
+    ProfileApplyResult,
     ProfileDifference,
     PropertyDifference,
 )
@@ -26,7 +27,7 @@ class ProfileApplier:
         desired: Profile,
         timeout: float,
         on_progress: Callable[[str], None] | None = None,
-    ) -> ProfileDifference:
+    ) -> ProfileApplyResult:
         """Apply profile differences and verify the resulting device state."""
 
         profile_difference = self._compare_for_application(
@@ -35,7 +36,7 @@ class ProfileApplier:
         )
 
         if profile_difference.is_empty:
-            return profile_difference
+            return ProfileApplyResult(profile_difference, True)
 
         total = len(profile_difference.differences)
 
@@ -74,10 +75,10 @@ class ProfileApplier:
             )
 
             if remaining.is_empty:
-                return profile_difference
+                return ProfileApplyResult(profile_difference, True)
 
             if time.monotonic() >= deadline:
-                return remaining
+                return ProfileApplyResult(remaining, False)
 
             time.sleep(WRITE_DELAY)
 
