@@ -30,7 +30,7 @@ def validate_mqtt_settings(
 ) -> MqttSettings:
     """Validate MQTT settings and return them as a typed value."""
 
-    if not host:
+    if not host.strip():
         raise ValueError("MQTT host is required.")
 
     try:
@@ -41,7 +41,7 @@ def validate_mqtt_settings(
     if not 1 <= port_number <= 65535:
         raise ValueError("MQTT port must be between 1 and 65535.")
 
-    if not username:
+    if not username.strip():
         raise ValueError("MQTT username is required.")
 
     if not password:

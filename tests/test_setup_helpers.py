@@ -21,6 +21,8 @@ def test_validate_mqtt_settings_returns_typed_settings() -> None:
     ("host", "port", "username", "password", "message"),
     [
         ("", "1883", "user", "password", "MQTT host is required."),
+        ("   ", "1883", "user", "password", "MQTT host is required."),
+        ("localhost", "1883", "   ", "password", "MQTT username is required."),
         ("localhost", "abc", "user", "password", "MQTT port must be a number."),
         ("localhost", "0", "user", "password", "MQTT port must be between 1 and 65535."),
         ("localhost", "65536", "user", "password", "MQTT port must be between 1 and 65535."),
