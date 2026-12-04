@@ -184,22 +184,6 @@ class ConfigurationApp(App[None]):
             profiles_directory(self.configuration_directory),
         )
 
-    def hide_navigation_chrome(self) -> None:
-        """Hide normal navigation decorations while a modal is open."""
-
-        self.query_one("#devices").query_one(".pane-title").display = False
-        self.query_one("#command").query_one(".pane-title").display = False
-        self.query_one("#devices-instruction").display = False
-        self.query_one("#instruction").display = False
-
-    def show_navigation_chrome(self) -> None:
-        """Restore normal navigation decorations after a modal closes."""
-
-        self.query_one("#devices").query_one(".pane-title").display = True
-        self.query_one("#command").query_one(".pane-title").display = True
-        self.query_one("#devices-instruction").display = True
-        self.query_one("#instruction").display = True
-
     def make_device_list_item(
         self,
         number: int,
@@ -279,6 +263,22 @@ class ConfigurationApp(App[None]):
                     yield DataTable(id="compare-view")
 
                 yield Static("", id="instruction")
+
+    def hide_navigation_chrome(self) -> None:
+        """Hide normal navigation decorations while a modal is open."""
+
+        self.query_one("#devices").query_one(".pane-title").display = False
+        self.query_one("#command").query_one(".pane-title").display = False
+        self.query_one("#devices-instruction").display = False
+        self.query_one("#instruction").display = False
+
+    def show_navigation_chrome(self) -> None:
+        """Restore normal navigation decorations after a modal closes."""
+
+        self.query_one("#devices").query_one(".pane-title").display = True
+        self.query_one("#command").query_one(".pane-title").display = True
+        self.query_one("#devices-instruction").display = True
+        self.query_one("#instruction").display = True
 
     def update_command_title(
         self,
@@ -365,7 +365,11 @@ class ConfigurationApp(App[None]):
         for item in items:
             await selection_list.append(ListItem(Label(item)))
 
-        selection_list.index = 0 if items else None
+        if items:
+            selection_list.index = 0
+        else:
+            selection_list.index = None
+
         return selection_list
 
     async def _show_device_selector(self) -> None:
@@ -376,6 +380,7 @@ class ConfigurationApp(App[None]):
             device_names,
             SelectionListMode.DEVICE,
         )
+
         self.query_one("#selection-view").display = True
         selection_list.display = True
 
@@ -391,6 +396,7 @@ class ConfigurationApp(App[None]):
             self.profiles_available,
             SelectionListMode.PROFILE_BROWSER,
         )
+
         self.query_one("#selection-view").display = True
         selection_list.display = True
 
@@ -410,16 +416,8 @@ class ConfigurationApp(App[None]):
         if command == Command.NOT_DEFINED:
             return
 
-        # if command != Command.NOT_DEFINED:    FIXME - displays message but command list is not functional after this
-        #     self.update_instruction(
-        #         "Fake test for no devices found."
-        # )
-        #     return
-
         if command in DEVICE_REQUIRED_COMMANDS:
-            if (
-                not await self.refresh_devices()
-            ):  # FIXME is this handling Z2M and no devices properly?
+            if not await self.refresh_devices():
                 return
 
             if not self.devices_available:
@@ -537,14 +535,14 @@ class ConfigurationApp(App[None]):
                                     self.profile_compare_second,
                                 )
 
-                                if await self.show_profiles_compare():
+                                if await self.show_profile_differences():
                                     self._command_progress = CommandProgress.WAITING_FOR_USER_3
                                 else:
                                     self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
 
                             case CommandProgress.WAITING_FOR_USER_3:
                                 # on_key()  case Command.PROFILES_COMPARE:
-                                await self.show_profile_differences()
+                                await self.show_profiles_compare()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
 
                     case Command.DEVICE_INFO:
@@ -613,13 +611,15 @@ class ConfigurationApp(App[None]):
 
                                 self.query_one("#selection-view").display = False
                                 self.update_command_title(
-                                    self.active_command.name, self.snapshot_device
+                                    self.active_command.name,
+                                    self.snapshot_device,
                                 )
 
                                 self.update_instruction("Please wait...")
                                 self.operation_task = asyncio.create_task(
                                     self.show_device_snapshot()
                                 )
+
                             case (
                                 CommandProgress.WAITING_FOR_READ_1
                                 | CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -653,7 +653,8 @@ class ConfigurationApp(App[None]):
 
                                 self.query_one("#selection-view").display = False
                                 self.update_command_title(
-                                    self.active_command.name, self.snapshot_device
+                                    self.active_command.name,
+                                    self.snapshot_device,
                                 )
 
                                 self.update_instruction("Please wait...")
@@ -767,7 +768,6 @@ class ConfigurationApp(App[None]):
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_list_view_selected()  _handle_profile_selection()
                                 self.query_one("#selection-view").display = False
-
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.compare_device,
@@ -775,7 +775,6 @@ class ConfigurationApp(App[None]):
                                 )
 
                                 device_model, profile_model = self._get_compare_models()
-
                                 if (
                                     device_model is not None
                                     and profile_model is not None
@@ -846,14 +845,12 @@ class ConfigurationApp(App[None]):
                                 # on_list_view_selected()  _handle_profile_selection()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_3
                                 self.query_one("#selection-view").display = False
-
+                                self.update_instruction("Press Enter to apply.")
                                 self.update_command_title(
                                     self.active_command.name,
                                     self.apply_device,
                                     self.apply_profile,
                                 )
-
-                                self.update_instruction("Press Enter to apply.")
 
                             case CommandProgress.WAITING_FOR_USER_3:
                                 # on_key()  case Command.DEVICE_APPLY:
@@ -971,6 +968,80 @@ class ConfigurationApp(App[None]):
                                 else:
                                     self._return_to_command_list()
 
+    def _return_to_command_list(self) -> None:
+        """Return from a command view to the command list."""
+
+        if self.active_command != Command.NOT_DEFINED:
+            self.query_one(f"#command-{self.active_command.name.lower()}", ListItem).remove_class(
+                "active-command"
+            )
+
+        self.active_command = Command.NOT_DEFINED
+        self._command_progress = CommandProgress.INACTIVE
+        self.operation_failed = False
+        self.operation_abandoned = False
+        self.devices_available = []
+        self.profiles_available = []
+        self.profile_list_selected_profile = None
+        self.profile_compare_first = ""
+        self.profile_compare_second = ""
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
+        self.profile_deleting_active = False
+        self.snapshot_device = None
+        self.capture_device = None
+        self.capture_profile_name = ""
+        self.compare_model_mismatch_pending = False
+        self.compare_device = None
+        self.compare_device_profile = None
+        self.apply_device = None
+        self.apply_profile = None
+        self.query_one("#command-title").display = False
+        self.query_one("#selection-view").display = False
+        self.query_one("#detail-view").display = False
+        self.selection_list_mode = SelectionListMode.INACTIVE
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name_input.display = False
+        profile_name_input.value = ""
+        self.query_one("#compare-view").display = False
+
+        self.update_command_title()
+        self.update_instruction(
+            "Choose a command.\nR: refresh device list\nEsc: exit Configuration Engine"
+        )
+
+        command_list = self.query_one("#command-list", ListView)
+        command_list.display = True
+        self.call_after_refresh(command_list.focus)
+
+    async def _show_profile_selector(self) -> bool:
+        """Populate the shared selection list with profiles for comparison or application."""
+
+        repository = self.profile_repository()
+        self.profiles_available = sorted(repository.list(), key=str.casefold)
+        await self._populate_selection_list(
+            self.profiles_available,
+            SelectionListMode.PROFILE_SELECTOR,
+        )
+
+        if not self.profiles_available:
+            self.update_instruction("No profiles found. Press Esc to return.")
+            return False
+
+        if self.active_command == Command.PROFILES_COMPARE and len(self.profiles_available) < 2:
+            self.update_instruction(
+                "At least two profiles required for comparison.\nPress Esc to return."
+            )
+            return False
+
+        if self.active_command == Command.PROFILES_COMPARE:
+            self.update_instruction("Select the first profile.")
+        else:
+            self.update_instruction("Select a profile.")
+
+        selection_list = self.query_one("#selection-list", ListView)
+        self.call_after_refresh(selection_list.focus)
+        return True
+
     def show_profile(self) -> bool:
         """Display the selected profile."""
 
@@ -1022,93 +1093,6 @@ class ConfigurationApp(App[None]):
         detail_view.scroll_home(animate=False)
         self.update_instruction("N: Rename   D: Delete   Esc: Back")
         self.call_after_refresh(detail_view.focus)
-        return True
-
-    async def show_profiles_compare(self) -> bool:
-        """Display the complete comparison of two profiles."""
-
-        try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
-            )
-
-            repository = self.profile_repository()
-            first_profile = repository.read(self.profile_compare_first)
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-            )
-
-            second_profile = repository.read(self.profile_compare_second)
-        except (
-            OSError,
-            ValueError,
-        ) as exc:
-            self.show_operation_failure(f"Unable to read profiles: {exc}")
-            return False
-
-        property_names = sorted(first_profile.values.keys() | second_profile.values.keys())
-
-        table = self.query_one("#compare-view", DataTable)
-        table.clear(columns=True)
-        table.add_column("Property", width=32)
-        table.add_column(self.profile_compare_first, width=30)
-        table.add_column(self.profile_compare_second, width=30)
-
-        for property_name in property_names:
-            first_value = first_profile.values.get(property_name, "")
-            second_value = second_profile.values.get(property_name, "")
-            table.add_row(
-                property_name,
-                str(first_value),
-                str(second_value),
-            )
-
-        self.query_one("#selection-view").display = False
-        self.update_instruction("Press Esc to close OR Enter for differences.")
-        table.display = True
-        self.call_after_refresh(table.focus)
-        return True
-
-    async def show_profile_differences(self) -> bool:
-        """Display only the differences between two profiles."""
-
-        repository = self.profile_repository()
-
-        try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
-            )
-            first_profile = repository.read(self.profile_compare_first)
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-            )
-            second_profile = repository.read(self.profile_compare_second)
-        except (
-            OSError,
-            ValueError,
-        ) as exc:
-            self.show_operation_failure(f"Unable to read profiles: {exc}")
-            return False
-
-        difference = first_profile.compare(second_profile)
-        table = self.query_one("#compare-view", DataTable)
-        table.clear(columns=True)
-        table.add_column("Property", width=32)
-        table.add_column(self.profile_compare_first, width=30)
-        table.add_column(self.profile_compare_second, width=30)
-        if difference.is_empty:
-            table.add_row("Profiles match.", "", "")
-        else:
-            for item in difference.differences:
-                table.add_row(
-                    item.property_name,
-                    str(item.current_value),
-                    str(item.desired_value),
-                )
-
-        self.update_instruction("Differences. Press Esc to return.")
-        table.display = True
-        self.call_after_refresh(table.focus)
         return True
 
     def profile_renaming_1(self) -> None:
@@ -1242,46 +1226,92 @@ class ConfigurationApp(App[None]):
         self.profile_list_selected_profile = None
         return True
 
-    async def capture_profile_naming(self, event: events.Key) -> None:
-        """Execute captured profile naming."""
-
-        if event.key == "escape":
-            event.prevent_default()
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
-            return
-
-        if event.key != "enter":
-            return
-
-        profile_name_input = self.query_one("#profile-name-input", Input)
-        profile_name = profile_name_input.value.strip()
+    async def show_profile_differences(self) -> bool:
+        """Display only the differences between two profiles."""
 
         try:
-            repository = self.profile_repository()
-            repository.validate_profile_name(profile_name)
-        except ValueError as exc:
-            event.prevent_default()
-            self.update_instruction(
-                f"Profile name failed: {exc}\nUse a new name and press Enter OR press Esc."
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
             )
 
-            return
+            repository = self.profile_repository()
+            first_profile = repository.read(self.profile_compare_first)
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
+            )
 
-        if repository.exists(profile_name):
-            if self.capture_profile_name == profile_name:  # overwrite existing profile
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            else:
-                self.capture_profile_name = profile_name
-                self.update_instruction(
-                    f"Profile {profile_name} is already in use.\n"
-                    "Press Enter to overwrite the existing profile OR\n"
-                    "use a new name and press Enter OR press Esc."
-                )
+            second_profile = repository.read(self.profile_compare_second)
+        except (
+            OSError,
+            ValueError,
+        ) as exc:
+            self.show_operation_failure(f"Unable to read profiles: {exc}")
+            return False
+
+        difference = first_profile.compare(second_profile)
+        table = self.query_one("#compare-view", DataTable)
+        table.clear(columns=True)
+        table.add_column("Property", width=32)
+        table.add_column(self.profile_compare_first, width=30)
+        table.add_column(self.profile_compare_second, width=30)
+        if difference.is_empty:
+            table.add_row("Profiles match.", "", "")
         else:
-            self.capture_profile_name = profile_name
-            await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+            for item in difference.differences:
+                table.add_row(
+                    item.property_name,
+                    str(item.current_value),
+                    str(item.desired_value),
+                )
 
-        event.prevent_default()
+        self.update_instruction("Press Esc to close OR Enter for complete.")
+        table.display = True
+        self.call_after_refresh(table.focus)
+        return True
+
+    async def show_profiles_compare(self) -> bool:
+        """Display the complete comparison of two profiles."""
+
+        try:
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
+            )
+
+            repository = self.profile_repository()
+            first_profile = repository.read(self.profile_compare_first)
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
+            )
+
+            second_profile = repository.read(self.profile_compare_second)
+        except (
+            OSError,
+            ValueError,
+        ) as exc:
+            self.show_operation_failure(f"Unable to read profiles: {exc}")
+            return False
+
+        property_names = sorted(first_profile.values.keys() | second_profile.values.keys())
+
+        table = self.query_one("#compare-view", DataTable)
+        table.clear(columns=True)
+        table.add_column("Property", width=32)
+        table.add_column(self.profile_compare_first, width=30)
+        table.add_column(self.profile_compare_second, width=30)
+
+        for property_name in property_names:
+            first_value = first_profile.values.get(property_name, "")
+            second_value = second_profile.values.get(property_name, "")
+            table.add_row(
+                property_name,
+                str(first_value),
+                str(second_value),
+            )
+
+        self.update_instruction("Complete. Press Esc to return.")
+        table.display = True
+        self.call_after_refresh(table.focus)
+        return True
 
     async def show_device_info(self) -> None:
         """Display device information."""
@@ -1488,34 +1518,120 @@ class ConfigurationApp(App[None]):
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
         self.call_after_refresh(detail_view.focus)
 
-    async def _show_profile_selector(self) -> bool:
-        """Populate the shared selection list with profiles for comparison or application."""
+    async def capture_profile_naming(self, event: events.Key) -> None:
+        """Execute captured profile naming."""
 
-        repository = self.profile_repository()
-        self.profiles_available = sorted(repository.list(), key=str.casefold)
-        await self._populate_selection_list(
-            self.profiles_available,
-            SelectionListMode.PROFILE_SELECTOR,
+        if event.key == "escape":
+            event.prevent_default()
+            await self._command_dispatcher(CommandDispatcherDirection.BACK)
+            return
+
+        if event.key != "enter":
+            return
+
+        profile_name_input = self.query_one("#profile-name-input", Input)
+        profile_name = profile_name_input.value.strip()
+
+        try:
+            repository = self.profile_repository()
+            repository.validate_profile_name(profile_name)
+        except ValueError as exc:
+            event.prevent_default()
+            self.update_instruction(
+                f"Profile name failed: {exc}\nUse a new name and press Enter OR press Esc."
+            )
+
+            return
+
+        if repository.exists(profile_name):
+            if self.capture_profile_name == profile_name:  # overwrite existing profile
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+            else:
+                self.capture_profile_name = profile_name
+                self.update_instruction(
+                    f"Profile {profile_name} is already in use.\n"
+                    "Press Enter to overwrite the existing profile OR\n"
+                    "use a new name and press Enter OR press Esc."
+                )
+        else:
+            self.capture_profile_name = profile_name
+            await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+        event.prevent_default()
+
+    async def device_capture_profile(self) -> None:
+        """Capture the selected device and save the profile."""
+
+        if self.capture_device is None:
+            return
+
+        self.operation_abandoned = False
+        await asyncio.sleep(0)
+
+        try:
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
+            )
+
+            engine = ConfigurationEngine.from_file(self.configuration_path())
+            profile = await asyncio.to_thread(engine.capture, self.capture_device)
+            self.mark_device_success(self.capture_device)
+            repository = self.profile_repository()
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
+            )
+
+            repository.write(self.capture_profile_name, profile)
+        except (
+            ValueError,
+            OSError,
+            TimeoutError,
+        ) as exc:
+            self.mark_device_unavailable(self.capture_device)
+            self.show_operation_failure(f"Capture failed: {exc}")
+            await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+            return
+
+        if self.operation_abandoned:
+            self.operation_abandoned = False
+            await self._command_dispatcher(CommandDispatcherDirection.BACK)
+            return
+
+        self.update_instruction(
+            f'Profile "{self.capture_profile_name}" captured successfully.\nPress Esc to return.',
         )
 
-        if not self.profiles_available:
-            self.update_instruction("No profiles found. Press Esc to return.")
-            return False
+        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
 
-        if self.active_command == Command.PROFILES_COMPARE and len(self.profiles_available) < 2:
-            self.update_instruction(
-                "At least two profiles required for comparison.\nPress Esc to return."
-            )
-            return False
+    def _get_compare_models(
+        self,
+    ) -> tuple[str | None, str | None]:
+        """Return the selected device and profile model numbers."""
 
-        if self.active_command == Command.PROFILES_COMPARE:
-            self.update_instruction("Select the first profile.")
-        else:
-            self.update_instruction("Select a profile.")
+        device_model = None
 
-        selection_list = self.query_one("#selection-list", ListView)
-        self.call_after_refresh(selection_list.focus)
-        return True
+        if self.compare_device is not None:
+            for device in self.devices_available:
+                if device.friendly_name == self.compare_device:
+                    device_model = device.model_id
+                    break
+
+        profile_model = None
+
+        if self.compare_device_profile is not None:
+            repository = self.profile_repository()
+
+            try:
+                profile = repository.read(self.compare_device_profile)
+            except (
+                OSError,
+                ValueError,
+            ):
+                return device_model, None
+
+            profile_model = profile.model
+
+        return device_model, profile_model
 
     async def show_compare_device(self) -> None:
         """Compare the selected device with the selected profile."""
@@ -1676,137 +1792,10 @@ class ConfigurationApp(App[None]):
             self.update_instruction("No changes were required.\nPress Esc to return.")
         else:
             self.update_instruction(
-                f"Applied {len(difference)} settings successfully.\nPress Esc to return."
+                f"Applied all {len(difference)} settings successfully.\nPress Esc to return."
             )
 
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    async def device_capture_profile(self) -> None:
-        """Capture the selected device and save the profile."""
-
-        if self.capture_device is None:
-            return
-
-        self.operation_abandoned = False
-        await asyncio.sleep(0)
-
-        try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
-            )
-
-            engine = ConfigurationEngine.from_file(self.configuration_path())
-            profile = await asyncio.to_thread(engine.capture, self.capture_device)
-            self.mark_device_success(self.capture_device)
-            repository = self.profile_repository()
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-            )
-
-            repository.write(self.capture_profile_name, profile)
-        except (
-            ValueError,
-            OSError,
-            TimeoutError,
-        ) as exc:
-            self.mark_device_unavailable(self.capture_device)
-            self.show_operation_failure(f"Capture failed: {exc}")
-            await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-            return
-
-        if self.operation_abandoned:
-            self.operation_abandoned = False
-            await self._command_dispatcher(CommandDispatcherDirection.BACK)
-            return
-
-        self.update_instruction(
-            f'Profile "{self.capture_profile_name}" captured successfully.\nPress Esc to return.',
-        )
-
-        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    def action_help(self) -> None:
-        """Show Help unless a command is waiting for a read."""
-
-        if self.command_progress == CommandProgress.WAITING_FOR_READ_1:
-            return
-
-        self.show_help()
-
-    def show_help(self) -> None:
-        """Display the packaged help text."""
-
-        workspace_ids = [
-            "command-list",
-            "selection-view",
-            "detail-view",
-            "compare-view",
-        ]
-
-        self.help_previous_workspace = []
-
-        for widget_id in workspace_ids:
-            widget = self.query_one(f"#{widget_id}")
-            if widget.display:
-                self.help_previous_workspace.append(widget_id)
-
-            widget.display = False
-
-        focused_widget = self.focused
-
-        if focused_widget is not None:
-            self.help_previous_focus = focused_widget.id
-        else:
-            self.help_previous_focus = None
-
-        command_title = self.query_one("#command-title", Static)
-        instruction = self.query_one("#instruction", Static)
-        self.help_previous_title = str(command_title.render())
-        self.help_previous_instruction = str(instruction.render())
-
-        try:
-            help_text = (
-                files("configuration_engine").joinpath("help.txt").read_text(encoding="utf-8")
-            )
-        except OSError as exc:
-            help_text = f"Unable to load help: {exc}"
-
-        command_title.display = True
-        self.update_command_title("Help")
-        instruction.update("Press Esc to return.")
-        help_view = self.query_one("#help-view", VerticalScroll)
-        self.query_one("#help-content", Static).update(help_text)
-        help_view.display = True
-        help_view.scroll_home(animate=False)
-        self.call_after_refresh(help_view.focus)
-
-    def show_help_from_action_back(self) -> None:
-        if self.help_returns_to_startup:
-            self.help_returns_to_startup = False
-            self.query_one("#command-title").display = False
-            self.push_screen(StartupScreen(), self._startup_complete)
-            return
-
-        for widget_id in self.help_previous_workspace:
-            self.query_one(f"#{widget_id}").display = True
-
-        command_title = self.query_one("#command-title", Static)
-        instruction = self.query_one("#instruction", Static)
-
-        if self.help_previous_title is not None:
-            command_title.update(self.help_previous_title)
-
-        if self.help_previous_instruction is not None:
-            instruction.update(self.help_previous_instruction)
-
-        self.help_previous_workspace = []
-        self.help_previous_focus = None
-        self.help_previous_title = None
-        self.help_previous_instruction = None
-
-        if self.help_previous_focus is not None:
-            previous_focus = self.query_one(f"#{self.help_previous_focus}")
-            self.call_after_refresh(previous_focus.focus)
 
     def _load_devices_from_configuration(self) -> list[DeviceSummary]:
         """Load devices from the current configuration."""
@@ -1935,6 +1924,153 @@ class ConfigurationApp(App[None]):
 
         return True
 
+    async def _handle_device_selection(
+        self,
+        device: DeviceSummary,
+    ) -> None:
+        """Handle selection of a device for the active command."""
+
+        match self.active_command:
+            case Command.DEVICE_INFO | Command.DEVICE_SNAPSHOT | Command.DEVICE_ANALYZE:
+                self.snapshot_device = device.friendly_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_CAPTURE:
+                self.capture_device = device.friendly_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_COMPARE:
+                self.compare_device = device.friendly_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_APPLY:
+                self.apply_device = device.friendly_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+    async def _handle_profile_selection(
+        self,
+        profile_name: str,
+    ) -> None:
+        """Handle selection of a profile for the active command."""
+        match self.active_command:
+            case Command.PROFILES_COMPARE:
+                match self.command_progress:
+                    case CommandProgress.WAITING_FOR_USER_1:
+                        self.profile_compare_first = profile_name
+                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+                    case CommandProgress.WAITING_FOR_USER_2:
+                        self.profile_compare_second = profile_name
+                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_COMPARE:
+                self.compare_device_profile = profile_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_APPLY:
+                self.apply_profile = profile_name
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+    async def on_list_view_selected(
+        self,
+        event: ListView.Selected,
+    ) -> None:
+        """Handle list selections."""
+        match event.list_view.id:
+            case "command-list":
+                command = Command(event.index)
+                if command == Command.PROGRAM_SETUP:
+                    self.show_program_setup()
+                else:
+                    await self._command_dispatcher_initialize(command)
+
+            case "selection-list":
+                match self.selection_list_mode:
+                    case SelectionListMode.DEVICE:
+                        device = self.devices_available[event.index]
+                        await self._handle_device_selection(device)
+
+                    case SelectionListMode.PROFILE_SELECTOR:
+                        profile_name = self.profiles_available[event.index]
+                        await self._handle_profile_selection(profile_name)
+
+                    case SelectionListMode.PROFILE_BROWSER:
+                        self.profile_list_selected_profile = self.profiles_available[event.index]
+                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+    async def on_key(
+        self,
+        event: events.Key,
+    ) -> None:
+        """Handle keyboard input for command selection and command actions."""
+
+        # Give an active text field first chance to receive ordinary keystrokes.
+        if self.profile_name_input_mode == ProfileNameInputMode.RENAME:
+            await self.profile_renaming_2(event)
+            return
+
+        if self.profile_name_input_mode == ProfileNameInputMode.CAPTURE:
+            await self.capture_profile_naming(event)
+            return
+
+        if self.profile_deleting_active:
+            if await self.profile_deleting_2(event):
+                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            return
+
+        if event.key == "question mark":
+            event.prevent_default()
+            if (
+                self.command_progress == CommandProgress.INACTIVE
+                or self.command_progress == CommandProgress.WAITING_FOR_USER_1
+            ):
+                self.action_help()
+
+            return
+
+        if event.key in {"r", "R"}:
+            event.prevent_default()
+            if self.command_progress == CommandProgress.INACTIVE:
+                await self.refresh_devices()
+
+            return
+
+        if event.key in {"n", "N", "d", "D"}:
+            if (
+                self.active_command == Command.PROFILE_LIST
+                and self.command_progress == CommandProgress.WAITING_FOR_USER_2
+            ):
+                event.prevent_default()
+                if event.key in {"n", "N"}:
+                    self.profile_renaming_1()
+                else:
+                    await self.profile_deleting_1(event)
+
+            return
+
+        #        event.prevent_default() - FIXME Examine all paths for correct usage
+        if event.key != "enter":
+            return
+
+        match self.active_command:
+            case Command.PROFILES_COMPARE:  # show complete profile
+                if self.command_progress == CommandProgress.WAITING_FOR_USER_3:
+                    event.prevent_default()
+                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_COMPARE:  # compare mismatched models
+                if (
+                    self.command_progress == CommandProgress.WAITING_FOR_USER_3
+                    and self.compare_model_mismatch_pending
+                ):
+                    event.prevent_default()
+                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
+            case Command.DEVICE_APPLY:  # DEVICE_APPLY execute request
+                if self.command_progress == CommandProgress.WAITING_FOR_USER_3:
+                    event.prevent_default()
+                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
+
     async def on_mount(self) -> None:
         """Initialize the application after startup setup."""
 
@@ -2017,6 +2153,89 @@ class ConfigurationApp(App[None]):
 
         self.load_devices()
 
+    def action_help(self) -> None:
+        """Show Help unless a command is waiting for a read."""
+
+        if self.command_progress == CommandProgress.WAITING_FOR_READ_1:
+            return
+
+        self.show_help()
+
+    def show_help(self) -> None:
+        """Display the packaged help text."""
+
+        workspace_ids = [
+            "command-list",
+            "selection-view",
+            "detail-view",
+            "compare-view",
+        ]
+
+        self.help_previous_workspace = []
+
+        for widget_id in workspace_ids:
+            widget = self.query_one(f"#{widget_id}")
+            if widget.display:
+                self.help_previous_workspace.append(widget_id)
+
+            widget.display = False
+
+        focused_widget = self.focused
+
+        if focused_widget is not None:
+            self.help_previous_focus = focused_widget.id
+        else:
+            self.help_previous_focus = None
+
+        command_title = self.query_one("#command-title", Static)
+        instruction = self.query_one("#instruction", Static)
+        self.help_previous_title = str(command_title.render())
+        self.help_previous_instruction = str(instruction.render())
+
+        try:
+            help_text = (
+                files("configuration_engine").joinpath("help.txt").read_text(encoding="utf-8")
+            )
+        except OSError as exc:
+            help_text = f"Unable to load help: {exc}"
+
+        command_title.display = True
+        self.update_command_title("Help")
+        instruction.update("Press Esc to return.")
+        help_view = self.query_one("#help-view", VerticalScroll)
+        self.query_one("#help-content", Static).update(help_text)
+        help_view.display = True
+        help_view.scroll_home(animate=False)
+        self.call_after_refresh(help_view.focus)
+
+    def show_help_from_action_back(self) -> None:
+        if self.help_returns_to_startup:
+            self.help_returns_to_startup = False
+            self.query_one("#command-title").display = False
+            self.push_screen(StartupScreen(), self._startup_complete)
+            return
+
+        for widget_id in self.help_previous_workspace:
+            self.query_one(f"#{widget_id}").display = True
+
+        command_title = self.query_one("#command-title", Static)
+        instruction = self.query_one("#instruction", Static)
+
+        if self.help_previous_title is not None:
+            command_title.update(self.help_previous_title)
+
+        if self.help_previous_instruction is not None:
+            instruction.update(self.help_previous_instruction)
+
+        self.help_previous_workspace = []
+        self.help_previous_focus = None
+        self.help_previous_title = None
+        self.help_previous_instruction = None
+
+        if self.help_previous_focus is not None:
+            previous_focus = self.query_one(f"#{self.help_previous_focus}")
+            self.call_after_refresh(previous_focus.focus)
+
     def _program_setup_complete(
         self,
         configuration_directory: Path | None,
@@ -2052,232 +2271,6 @@ class ConfigurationApp(App[None]):
         self.update_command_title(self.active_command.name)
         self.hide_navigation_chrome()
         self.push_screen(SettingsScreen(self.configuration_directory), self._program_setup_complete)
-
-    async def _handle_device_selection(
-        self,
-        device: DeviceSummary,
-    ) -> None:
-        """Handle selection of a device for the active command."""
-
-        match self.active_command:
-            case Command.DEVICE_INFO | Command.DEVICE_SNAPSHOT | Command.DEVICE_ANALYZE:
-                self.snapshot_device = device.friendly_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_CAPTURE:
-                self.capture_device = device.friendly_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_COMPARE:
-                self.compare_device = device.friendly_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_APPLY:
-                self.apply_device = device.friendly_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    async def _handle_profile_selection(
-        self,
-        profile_name: str,
-    ) -> None:
-        """Handle selection of a profile for the active command."""
-        match self.active_command:
-            case Command.PROFILES_COMPARE:
-                match self.command_progress:
-                    case CommandProgress.WAITING_FOR_USER_1:
-                        self.profile_compare_first = profile_name
-                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-                    case CommandProgress.WAITING_FOR_USER_2:
-                        self.profile_compare_second = profile_name
-                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_COMPARE:
-                self.compare_device_profile = profile_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_APPLY:
-                self.apply_profile = profile_name
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    def _return_to_command_list(self) -> None:
-        """Return from a command view to the command list."""
-
-        if self.active_command != Command.NOT_DEFINED:
-            self.query_one(f"#command-{self.active_command.name.lower()}", ListItem).remove_class(
-                "active-command"
-            )
-
-        self.active_command = Command.NOT_DEFINED
-        self._command_progress = CommandProgress.INACTIVE
-        self.operation_failed = False
-        self.operation_abandoned = False
-        self.devices_available = []
-        self.profiles_available = []
-        self.profile_list_selected_profile = None
-        self.profile_compare_first = ""
-        self.profile_compare_second = ""
-        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
-        self.profile_deleting_active = False
-        self.snapshot_device = None
-        self.capture_device = None
-        self.capture_profile_name = ""
-        self.compare_model_mismatch_pending = False
-        self.compare_device = None
-        self.compare_device_profile = None
-        self.apply_device = None
-        self.apply_profile = None
-        self.query_one("#command-title").display = False
-        self.query_one("#selection-view").display = False
-        self.query_one("#detail-view").display = False
-        self.selection_list_mode = SelectionListMode.INACTIVE
-        profile_name_input = self.query_one("#profile-name-input", Input)
-        profile_name_input.display = False
-        profile_name_input.value = ""
-        self.query_one("#compare-view").display = False
-
-        self.update_command_title()
-        self.update_instruction(
-            "Choose a command.\nR: refresh device list\nEsc: exit Configuration Engine"
-        )
-
-        command_list = self.query_one("#command-list", ListView)
-        command_list.display = True
-        self.call_after_refresh(command_list.focus)
-
-    async def on_list_view_selected(
-        self,
-        event: ListView.Selected,
-    ) -> None:
-        """Handle list selections."""
-        match event.list_view.id:
-            case "command-list":
-                command = Command(event.index)
-                if command == Command.PROGRAM_SETUP:
-                    self.show_program_setup()
-                else:
-                    await self._command_dispatcher_initialize(command)
-
-            case "selection-list":
-                match self.selection_list_mode:
-                    case SelectionListMode.DEVICE:
-                        device = self.devices_available[event.index]
-                        await self._handle_device_selection(device)
-
-                    case SelectionListMode.PROFILE_SELECTOR:
-                        profile_name = self.profiles_available[event.index]
-                        await self._handle_profile_selection(profile_name)
-
-                    case SelectionListMode.PROFILE_BROWSER:
-                        self.profile_list_selected_profile = self.profiles_available[event.index]
-                        await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    async def on_key(
-        self,
-        event: events.Key,
-    ) -> None:
-        """Handle keyboard input for command selection and command actions."""
-
-        # Give an active text field first chance to receive ordinary keystrokes.
-        if self.profile_name_input_mode == ProfileNameInputMode.RENAME:
-            await self.profile_renaming_2(event)
-            return
-
-        if self.profile_name_input_mode == ProfileNameInputMode.CAPTURE:
-            await self.capture_profile_naming(event)
-            return
-
-        if self.profile_deleting_active:
-            if await self.profile_deleting_2(event):
-                await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            return
-
-        if event.key == "question mark":
-            event.prevent_default()
-            if (
-                self.command_progress == CommandProgress.INACTIVE
-                or self.command_progress == CommandProgress.WAITING_FOR_USER_1
-            ):
-                self.action_help()
-
-            return
-
-        if event.key in {"r", "R"}:
-            event.prevent_default()
-            if self.command_progress == CommandProgress.INACTIVE:
-                await self.refresh_devices()
-
-            return
-
-        if event.key in {"n", "N", "d", "D"}:
-            if (
-                self.active_command == Command.PROFILE_LIST
-                and self.command_progress == CommandProgress.WAITING_FOR_USER_2
-            ):
-                event.prevent_default()
-                if event.key in {"n", "N"}:
-                    self.profile_renaming_1()
-                else:
-                    await self.profile_deleting_1(event)
-
-            return
-
-        # ------------------------------------------------------------
-        # Command selection
-        # ------------------------------------------------------------
-
-        #        event.prevent_default() - FIXME Examine all paths for correct usage
-        if event.key != "enter":
-            return
-
-        match self.active_command:
-            case Command.PROFILES_COMPARE:  # deleted profile
-                if self.command_progress == CommandProgress.WAITING_FOR_USER_3:
-                    event.prevent_default()
-                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_COMPARE:  # compare mismatched models
-                if (
-                    self.command_progress == CommandProgress.WAITING_FOR_USER_3
-                    and self.compare_model_mismatch_pending
-                ):
-                    event.prevent_default()
-                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-            case Command.DEVICE_APPLY:  # DEVICE_APPLY execute request
-                if self.command_progress == CommandProgress.WAITING_FOR_USER_3:
-                    event.prevent_default()
-                    await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
-
-    def _get_compare_models(
-        self,
-    ) -> tuple[str | None, str | None]:
-        """Return the selected device and profile model numbers."""
-
-        device_model = None
-
-        if self.compare_device is not None:
-            for device in self.devices_available:
-                if device.friendly_name == self.compare_device:
-                    device_model = device.model_id
-                    break
-
-        profile_model = None
-
-        if self.compare_device_profile is not None:
-            repository = self.profile_repository()
-
-            try:
-                profile = repository.read(self.compare_device_profile)
-            except (
-                OSError,
-                ValueError,
-            ):
-                return device_model, None
-
-            profile_model = profile.model
-
-        return device_model, profile_model
 
     async def action_back(self) -> None:
         """Return to the previous interface level."""
