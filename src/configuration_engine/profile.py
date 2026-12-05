@@ -59,3 +59,28 @@ class Profile:
                 )
 
         return ProfileDifference(differences)
+
+    def compare_all(
+        self,
+        other: Profile,
+    ) -> ProfileDifference:
+        """Compare all properties in both profiles."""
+
+        differences: list[PropertyDifference] = []
+
+        property_names = self.values.keys() | other.values.keys()
+
+        for property_name in sorted(property_names):
+            current_value = self.values.get(property_name)
+            other_value = other.values.get(property_name)
+
+            if current_value != other_value:
+                differences.append(
+                    PropertyDifference(
+                        property_name=property_name,
+                        current_value=current_value,
+                        desired_value=other_value,
+                    )
+                )
+
+        return ProfileDifference(differences)

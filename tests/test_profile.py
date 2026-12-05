@@ -53,3 +53,35 @@ def test_compare_profiles() -> None:
     assert property_difference.property_name == "minimumLevel"
     assert property_difference.current_value == 20
     assert property_difference.desired_value == 40
+
+
+def test_compare_all_profile_properties() -> None:
+    first = Profile(
+        vendor="Inovelli",
+        model="VZM31-SN",
+        values={
+            "shared": 10,
+            "first_only": 20,
+        },
+    )
+
+    second = Profile(
+        vendor="Third Reality",
+        model="3RSP02028BZ",
+        values={
+            "shared": 10,
+            "second_only": 30,
+        },
+    )
+
+    difference = first.compare_all(second)
+
+    assert len(difference.differences) == 2
+
+    assert difference.differences[0].property_name == "first_only"
+    assert difference.differences[0].current_value == 20
+    assert difference.differences[0].desired_value is None
+
+    assert difference.differences[1].property_name == "second_only"
+    assert difference.differences[1].current_value is None
+    assert difference.differences[1].desired_value == 30

@@ -87,14 +87,26 @@ class ConfigurationEngine:
     ) -> DeviceSnapshot:
         """Return the current state of a device."""
 
+        _, snapshot = self.snapshot_with_info(device_id, timeout)
+        return snapshot
+
+    def snapshot_with_info(
+        self,
+        device_id: str,
+        timeout: float = 45.0,
+    ) -> tuple[DeviceInfo, DeviceSnapshot]:
+        """Return device information and its current state."""
+
         info = self.info(device_id, timeout)
 
-        return self._backend.snapshot(
+        snapshot = self._backend.snapshot(
             device_id,
             info.manufacturer,
             info.model_id,
             timeout,
         )
+
+        return info, snapshot
 
     def capture(
         self,
@@ -272,7 +284,7 @@ class ConfigurationEngine:
             timeout,
         )
 
-        snapshot = self.snapshot(
+        info, snapshot = self.snapshot_with_info(
             device_id,
             timeout,
         )
@@ -284,7 +296,8 @@ class ConfigurationEngine:
 
         return Analysis(
             device=device_id,
-            model=snapshot.model,
+            manufacturer=info.manufacturer,
+            model=info.model_id,
             recommendations=recommendations,
         )
 

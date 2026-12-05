@@ -1342,12 +1342,24 @@ class ConfigurationApp(App[None]):
             self.show_operation_failure(f"Unable to read profiles: {exc}")
             return False
 
-        difference = first_profile.compare(second_profile)
+        difference = first_profile.compare_all(second_profile)
         table = self.query_one("#compare-view", DataTable)
         table.clear(columns=True)
         table.add_column("Property", width=32)
         table.add_column(self.profile_compare_first, width=30)
         table.add_column(self.profile_compare_second, width=30)
+        table.add_row(
+            "Manufacturer",
+            first_profile.vendor or "Unknown",
+            second_profile.vendor or "Unknown",
+        )
+
+        table.add_row(
+            "Model",
+            first_profile.model or "Unknown",
+            second_profile.model or "Unknown",
+        )
+
         if difference.is_empty:
             table.add_row("Profiles match.", "", "")
         else:
@@ -1392,6 +1404,17 @@ class ConfigurationApp(App[None]):
         table.add_column("Property", width=32)
         table.add_column(self.profile_compare_first, width=30)
         table.add_column(self.profile_compare_second, width=30)
+        table.add_row(
+            "Manufacturer",
+            first_profile.vendor or "Unknown",
+            second_profile.vendor or "Unknown",
+        )
+
+        table.add_row(
+            "Model",
+            first_profile.model or "Unknown",
+            second_profile.model or "Unknown",
+        )
 
         for property_name in property_names:
             first_value = first_profile.values.get(property_name, "")
@@ -1485,8 +1508,8 @@ class ConfigurationApp(App[None]):
                 return
 
             engine = ConfigurationEngine.from_file(self.configuration_path())
-            snapshot = await asyncio.to_thread(
-                engine.snapshot,
+            info, snapshot = await asyncio.to_thread(
+                engine.snapshot_with_info,
                 self.snapshot_device,
             )
 
@@ -1507,12 +1530,11 @@ class ConfigurationApp(App[None]):
             return
 
         lines = [
-            f"Backend : {snapshot.backend}",
-            f"Device  : {snapshot.device_id}",
+            f"Backend      : {snapshot.backend}",
+            f"Device       : {snapshot.device_id}",
+            f"Manufacturer : {info.manufacturer}",
+            f"Model        : {info.model_id}",
         ]
-
-        if snapshot.model is not None:
-            lines.append(f"Model   : {snapshot.model}")
 
         lines.extend(
             [
@@ -1565,8 +1587,8 @@ class ConfigurationApp(App[None]):
 
         lines = []
 
-        if analysis.model:
-            lines.append(f"Model: {analysis.model}")
+        lines.append(f"Manufacturer: {analysis.manufacturer}")
+        lines.append(f"Model       : {analysis.model}")
 
         lines.extend(
             [
@@ -1721,6 +1743,11 @@ class ConfigurationApp(App[None]):
             engine = ConfigurationEngine.from_file(self.configuration_path())
             repository = self.profile_repository()
             profile = repository.read(self.compare_device_profile)
+            device_info = await asyncio.to_thread(
+                engine.info,
+                self.compare_device,
+            )
+
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
             )
@@ -1756,6 +1783,17 @@ class ConfigurationApp(App[None]):
         table.add_column("Property", width=32)
         table.add_column("Current", width=30)
         table.add_column("Profile", width=30)
+        table.add_row(
+            "Manufacturer",
+            device_info.manufacturer or "Unknown",
+            profile.vendor or "Unknown",
+        )
+
+        table.add_row(
+            "Model",
+            device_info.model_id or "Unknown",
+            profile.model or "Unknown",
+        )
 
         if difference.is_empty:
             table.add_row(

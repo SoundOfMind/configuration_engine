@@ -10,7 +10,6 @@ class Analysis:
     """Analysis of a device."""
 
     device: str
-
+    manufacturer: str
     model: str
-
     recommendations: list[Recommendation]

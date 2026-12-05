@@ -82,7 +82,7 @@ def snapshot(
     engine = ConfigurationEngine.from_file(config)
 
     try:
-        snapshot = engine.snapshot(device)
+        info, snapshot = engine.snapshot_with_info(device)
     except ValueError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -90,17 +90,16 @@ def snapshot(
     if not verbose:
         from .snapshot_formatter import SnapshotFormatter
 
-        typer.echo(SnapshotFormatter.format(snapshot))
+        typer.echo(SnapshotFormatter.format(info, snapshot))
         return
 
     typer.echo()
     typer.echo(device)
     typer.echo("=" * len(device))
     typer.echo()
-    typer.echo(f"Backend : {snapshot.backend}")
-
-    if snapshot.model is not None:
-        typer.echo(f"Model   : {snapshot.model}")
+    typer.echo(f"Backend      : {snapshot.backend}")
+    typer.echo(f"Manufacturer : {info.manufacturer}")
+    typer.echo(f"Model        : {info.model_id}")
 
     typer.echo()
 

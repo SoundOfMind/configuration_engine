@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
 
 
@@ -7,14 +8,16 @@ class SnapshotFormatter:
     """Formats device snapshots for display."""
 
     @staticmethod
-    def format(snapshot: DeviceSnapshot) -> str:
+    def format(
+        info: DeviceInfo,
+        snapshot: DeviceSnapshot,
+    ) -> str:
         lines: list[str] = []
 
-        lines.append(f"Backend : {snapshot.backend}")
-        lines.append(f"Device  : {snapshot.device_id}")
-
-        if snapshot.model is not None:
-            lines.append(f"Model   : {snapshot.model}")
+        lines.append(f"Backend      : {snapshot.backend}")
+        lines.append(f"Device       : {snapshot.device_id}")
+        lines.append(f"Manufacturer : {info.manufacturer}")
+        lines.append(f"Model        : {info.model_id}")
 
         lines.append("")
         lines.append("Properties")
