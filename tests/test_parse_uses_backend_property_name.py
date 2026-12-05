@@ -29,3 +29,6 @@ def test_parse_uses_backend_property_name() -> None:
 
     assert result.properties[0].name == "fan_state"
     assert result.properties[0].label == "State"
+    assert result.properties[0].category == ""
+    assert result.properties[0].description == ""
+    assert result.properties[0].unit is None

@@ -16,7 +16,8 @@ class FakeBackend:
         self._device_lists = iter(device_lists)
         self.device_calls = 0
         self.snapshot_calls: list[str] = []
-        self.snapshot_vendors: list[str | None] = []
+        self.snapshot_vendors: list[str] = []
+        self.snapshot_models: list[str] = []
 
     def devices(self, timeout: float = 45.0) -> list[DeviceSummary]:
         del timeout
@@ -45,16 +46,18 @@ class FakeBackend:
     def snapshot(
         self,
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
         del timeout
         self.snapshot_calls.append(device_id)
         self.snapshot_vendors.append(vendor)
+        self.snapshot_models.append(model)
         return DeviceSnapshot(
             backend="zigbee2mqtt",
             device_id=device_id,
-            model=None,
+            model="",
             values={},
         )
 
@@ -103,6 +106,10 @@ def test_snapshot_uses_current_device_inventory() -> None:
         "Test",
         "Test",
     ]
+    assert backend.snapshot_models == [
+        "TEST",
+        "TEST",
+    ]
 
 
 def test_info_returns_device_information() -> None:
@@ -138,6 +145,7 @@ def test_snapshot_refreshes_inventory_when_device_is_missing() -> None:
     assert backend.device_calls == 2
     assert backend.snapshot_calls == ["Theater Front"]
     assert backend.snapshot_vendors == ["Test"]
+    assert backend.snapshot_models == ["TEST"]
 
 
 def test_snapshot_reports_device_missing_after_refresh() -> None:

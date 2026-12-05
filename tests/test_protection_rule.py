@@ -15,7 +15,7 @@ def test_read_only_protection_property_is_included() -> None:
         label="Protection",
         property_type="enum",
         access=ACCESS_READ_ONLY,
-        category=None,
+        category="",
         description="Current protection state.",
         unit=None,
         values=["None", "Local", "Bypass"],

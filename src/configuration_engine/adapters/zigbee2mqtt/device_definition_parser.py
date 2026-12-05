@@ -64,8 +64,8 @@ class DeviceDefinitionParser:
                 label=str(expose.get("label", name)),
                 property_type=str(expose.get("type", "")),
                 access=cast(int | None, expose.get("access")),
-                category=cast(str | None, expose.get("category")),
-                description=cast(str | None, expose.get("description")),
+                category=cast(str, expose.get("category", "")),
+                description=cast(str, expose.get("description", "")),
                 unit=cast(str | None, expose.get("unit")),
                 values=list(values) if isinstance(values, list) else [],
             )

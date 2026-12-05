@@ -38,6 +38,14 @@ class ProfileApplier:
         if profile_difference.is_empty:
             return ProfileApplyResult(profile_difference, True)
 
+        vendor = current.vendor
+        model = current.model
+
+        if vendor is None or model is None:
+            raise ValueError(
+                "Cannot verify profile application: current device identity is incomplete."
+            )
+
         total = len(profile_difference.differences)
 
         for index, item in enumerate(
@@ -64,10 +72,16 @@ class ProfileApplier:
         while True:
             snapshot = self._backend.snapshot(
                 device,
+                vendor,
+                model,
                 timeout,
             )
 
-            current = Profile.from_snapshot(snapshot)
+            current = Profile.from_snapshot(
+                snapshot,
+                vendor=vendor,
+                model=model,
+            )
 
             remaining = self._compare_for_application(
                 current,

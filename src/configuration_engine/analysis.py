@@ -11,6 +11,6 @@ class Analysis:
 
     device: str
 
-    model: str | None
+    model: str
 
     recommendations: list[Recommendation]

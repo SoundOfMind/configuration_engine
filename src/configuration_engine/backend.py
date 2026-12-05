@@ -14,8 +14,9 @@ class Backend(Protocol):
     def snapshot(
         self,
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot: ...
 
     def devices(

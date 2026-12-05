@@ -206,20 +206,20 @@ class ConfigurationApp(App[None]):
         self.application_lock: FileLock | None = None
         self.devices_available: list[DeviceSummary] = []
         self.profiles_available: list[str] = []
-        self.profile_list_selected_profile: str | None = None
+        self.profile_list_selected_profile: str = ""
         self.profile_compare_first: str = ""
         self.profile_compare_second: str = ""
         self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.profile_deleting_active = False
         self.selection_list_mode = SelectionListMode.INACTIVE
-        self.snapshot_device: str | None = None
-        self.capture_device: str | None = None
+        self.snapshot_device: str = ""
+        self.capture_device: str = ""
         self.capture_profile_name = ""
         self.compare_model_mismatch_pending = False
-        self.compare_device: str | None = None
-        self.compare_device_profile: str | None = None
-        self.apply_device: str | None = None
-        self.apply_profile: str | None = None
+        self.compare_device: str = ""
+        self.compare_device_profile: str = ""
+        self.apply_device: str = ""
+        self.apply_profile: str = ""
 
     @property
     def command_progress(self) -> CommandProgress:
@@ -359,20 +359,20 @@ class ConfigurationApp(App[None]):
 
     def update_command_title(
         self,
-        command_name: str | None = None,
-        device: str | None = None,  # if PROFILES_COMPARE, first profile name
-        profile: str | None = None,  # if PROFILES_COMPARE, second profile name
+        command_name: str = "",
+        device: str = "",  # if PROFILES_COMPARE, first profile name
+        profile: str = "",  # if PROFILES_COMPARE, second profile name
     ) -> None:
         """Update the command and context displayed at the top of the pane."""
 
         title = self.query_one("#command-title", Static)
-        if command_name is None:
+        if not command_name:
             title.update("")
             return
 
         lines = [f"Command: [cyan]{command_name.replace('_', ' ').title()}[/cyan]"]
-        if device is not None:
-            if profile is None:
+        if device:
+            if not profile:
                 if command_name == Command.PROFILES_COMPARE.name:
                     lines.append(f"Profile: [cyan]{device}[/cyan]")
                 else:
@@ -587,7 +587,7 @@ class ConfigurationApp(App[None]):
                                     selector.display = True
                                     self.call_after_refresh(selector.focus)
                                 else:
-                                    self.profile_list_selected_profile = None
+                                    self.profile_list_selected_profile = ""
                                     if await self._populate_profile_list():
                                         self.update_instruction("Select a profile.")
                                     else:
@@ -665,7 +665,7 @@ class ConfigurationApp(App[None]):
                                 self.query_one("#selection-view").display = True
                                 self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
-                                if self.snapshot_device is None:
+                                if not self.snapshot_device:
                                     await self._show_device_selector()
                                 else:
                                     self.selection_list_mode = SelectionListMode.DEVICE
@@ -675,9 +675,6 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
-                                if self.snapshot_device is None:
-                                    return
-
                                 self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name,
@@ -708,7 +705,7 @@ class ConfigurationApp(App[None]):
                                 self.query_one("#selection-view").display = True
                                 self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
-                                if self.snapshot_device is None:
+                                if not self.snapshot_device:
                                     await self._show_device_selector()
                                 else:
                                     self.selection_list_mode = SelectionListMode.DEVICE
@@ -718,9 +715,6 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
-                                if self.snapshot_device is None:
-                                    return
-
                                 self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name,
@@ -751,7 +745,7 @@ class ConfigurationApp(App[None]):
                                 self.query_one("#selection-view").display = True
                                 self.query_one("#detail-view").display = False
                                 self.update_instruction("Select the device.")
-                                if self.snapshot_device is None:
+                                if not self.snapshot_device:
                                     await self._show_device_selector()
                                 else:
                                     self.selection_list_mode = SelectionListMode.DEVICE
@@ -761,9 +755,6 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
-                                if self.snapshot_device is None:
-                                    return
-
                                 self.query_one("#selection-view").display = False
                                 self.update_command_title(
                                     self.active_command.name,
@@ -798,7 +789,7 @@ class ConfigurationApp(App[None]):
                                 self.capture_profile_name = ""
                                 self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
                                 self.update_instruction("Select the device.")
-                                if self.capture_device is None:
+                                if not self.capture_device:
                                     await self._show_device_selector()
                                 else:
                                     self.selection_list_mode = SelectionListMode.DEVICE
@@ -808,9 +799,6 @@ class ConfigurationApp(App[None]):
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  case "selection-list"
-                                if self.capture_device is None:
-                                    return
-
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.profile_name_input_mode = ProfileNameInputMode.CAPTURE
                                 self.update_command_title(
@@ -860,15 +848,12 @@ class ConfigurationApp(App[None]):
                                 self.query_one("#selection-view").display = True
                                 self.query_one("#compare-view").display = False
                                 self.compare_model_mismatch_pending = False
-                                self.compare_device_profile = None
+                                self.compare_device_profile = ""
                                 self.update_instruction("Select the device.")
                                 await self._show_device_selector()
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
-                                if self.compare_device is None:
-                                    return
-
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.query_one("#selection-view").display = True
                                 self.update_instruction("Select the profile.")
@@ -939,16 +924,13 @@ class ConfigurationApp(App[None]):
                                 self.update_command_title(self.active_command.name)
                                 self.query_one("#selection-view").display = True
                                 self.query_one("#compare-view").display = False
-                                self.apply_device = None
-                                self.apply_profile = None
+                                self.apply_device = ""
+                                self.apply_profile = ""
                                 self.update_instruction("Select the device.")
                                 await self._show_device_selector()
 
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  _handle_device_selection()
-                                if self.apply_device is None:
-                                    return
-
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
                                 self.update_instruction("Select the profile.")
                                 self.update_command_title(
@@ -1106,19 +1088,19 @@ class ConfigurationApp(App[None]):
         self.operation_task = None
         self.devices_available = []
         self.profiles_available = []
-        self.profile_list_selected_profile = None
+        self.profile_list_selected_profile = ""
         self.profile_compare_first = ""
         self.profile_compare_second = ""
         self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
         self.profile_deleting_active = False
-        self.snapshot_device = None
-        self.capture_device = None
+        self.snapshot_device = ""
+        self.capture_device = ""
         self.capture_profile_name = ""
         self.compare_model_mismatch_pending = False
-        self.compare_device = None
-        self.compare_device_profile = None
-        self.apply_device = None
-        self.apply_profile = None
+        self.compare_device = ""
+        self.compare_device_profile = ""
+        self.apply_device = ""
+        self.apply_profile = ""
         self.query_one("#command-title").display = False
         self.query_one("#selection-view").display = False
         self.query_one("#detail-view").display = False
@@ -1168,9 +1150,6 @@ class ConfigurationApp(App[None]):
 
     def show_profile(self) -> bool:
         """Display the selected profile."""
-
-        if self.profile_list_selected_profile is None:
-            return False
 
         repository = self.profile_repository()
 
@@ -1222,9 +1201,6 @@ class ConfigurationApp(App[None]):
     def profile_renaming_1(self) -> None:
         """Initialize profile renaming."""
 
-        if self.profile_list_selected_profile is None:
-            return
-
         profile_name_input = self.query_one("#profile-name-input", Input)
         profile_name_input.placeholder = "New profile name"
         profile_name_input.value = self.profile_list_selected_profile
@@ -1250,9 +1226,6 @@ class ConfigurationApp(App[None]):
             return
 
         if event.key != "enter":
-            return
-
-        if self.profile_list_selected_profile is None:
             return
 
         repository = self.profile_repository()
@@ -1295,17 +1268,17 @@ class ConfigurationApp(App[None]):
             self.profiles_available,
             SelectionListMode.PROFILE_BROWSER,
         )
+
         profile_list = self.query_one("#selection-list", ListView)
         if new_name in self.profiles_available:
             profile_list.index = self.profiles_available.index(new_name)
+        elif self.profiles_available:
+            profile_list.index = 0
 
         self.show_profile()
 
     async def profile_deleting_1(self, event: events.Key) -> None:
         """Initialize profile deletion."""
-
-        if self.profile_list_selected_profile is None:
-            return
 
         await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
         self.profile_deleting_active = True
@@ -1316,9 +1289,6 @@ class ConfigurationApp(App[None]):
 
     async def profile_deleting_2(self, event: events.Key) -> bool:
         """Execute profile deletion."""
-
-        if self.profile_list_selected_profile is None:
-            return False
 
         if event.key == "escape":
             event.prevent_default()
@@ -1347,7 +1317,7 @@ class ConfigurationApp(App[None]):
             return False
 
         self.profile_deleting_active = False
-        self.profile_list_selected_profile = None
+        self.profile_list_selected_profile = ""
         return True
 
     async def show_profile_differences(self) -> bool:
@@ -1440,9 +1410,6 @@ class ConfigurationApp(App[None]):
     async def show_device_info(self) -> None:
         """Display device information."""
 
-        if self.snapshot_device is None:
-            return
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
@@ -1470,11 +1437,10 @@ class ConfigurationApp(App[None]):
             OSError,
             TimeoutError,
         ) as exc:
-            self.mark_device_unavailable(self.snapshot_device)
             if self._finish_abandoned_operation():
                 return
 
-            self.show_operation_failure(f"DeviceInfo failed: {exc}")
+            self.show_operation_failure(f"Device Info failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
 
@@ -1489,9 +1455,9 @@ class ConfigurationApp(App[None]):
             f"Firmware     : {info.firmware or 'Unknown'}",
             "",
             f"IEEE Address    : {info.ieee_address}",
-            f"Network Address : {info.network_address}",
-            f"Power Source    : {info.power_source}",
-            f"Type            : {info.type}",
+            f"Network Address : {info.network_address if info.network_address is not None else '-'}",
+            f"Power Source    : {info.power_source or 'Unknown'}",
+            f"Type            : {info.type or 'Unknown'}",
             f"Supported       : {supported}",
             f"OTA Support     : {'Yes' if definition.supports_ota else 'No'}",
             f"Interview       : {interview}",
@@ -1509,9 +1475,6 @@ class ConfigurationApp(App[None]):
     async def show_device_snapshot(self) -> None:
         """Capture and display the current snapshot."""
 
-        if self.snapshot_device is None:
-            return
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -1528,10 +1491,8 @@ class ConfigurationApp(App[None]):
             )
 
             self.mark_device_success(self.snapshot_device)
-
             if self._finish_abandoned_operation():
                 return
-
         except (
             ValueError,
             OSError,
@@ -1540,6 +1501,7 @@ class ConfigurationApp(App[None]):
             self.mark_device_unavailable(self.snapshot_device)
             if self._finish_abandoned_operation():
                 return
+
             self.show_operation_failure(f"Device Snapshot failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
@@ -1574,9 +1536,6 @@ class ConfigurationApp(App[None]):
     async def show_device_analyze(self) -> None:
         """Display device analysis."""
 
-        if self.snapshot_device is None:
-            return
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -1589,10 +1548,8 @@ class ConfigurationApp(App[None]):
             )
 
             self.mark_device_success(self.snapshot_device)
-
             if self._finish_abandoned_operation():
                 return
-
         except (
             ValueError,
             OSError,
@@ -1601,6 +1558,7 @@ class ConfigurationApp(App[None]):
             self.mark_device_unavailable(self.snapshot_device)
             if self._finish_abandoned_operation():
                 return
+
             self.show_operation_failure(f"Device Analyze failed: {exc}")
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
@@ -1686,9 +1644,6 @@ class ConfigurationApp(App[None]):
     async def device_capture_profile(self) -> None:
         """Capture the selected device and save the profile."""
 
-        if self.capture_device is None:
-            return
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
@@ -1727,20 +1682,20 @@ class ConfigurationApp(App[None]):
 
     def _get_compare_models(
         self,
-    ) -> tuple[str | None, str | None]:
+    ) -> tuple[str, str]:
         """Return the selected device and profile model numbers."""
 
-        device_model = None
+        device_model = ""
 
-        if self.compare_device is not None:
+        if self.compare_device:
             for device in self.devices_available:
                 if device.friendly_name == self.compare_device:
                     device_model = device.model_id
                     break
 
-        profile_model = None
+        profile_model = ""
 
-        if self.compare_device_profile is not None:
+        if self.compare_device_profile:
             repository = self.profile_repository()
 
             try:
@@ -1749,20 +1704,14 @@ class ConfigurationApp(App[None]):
                 OSError,
                 ValueError,
             ):
-                return device_model, None
+                return device_model, ""
 
-            profile_model = profile.model
+            profile_model = profile.model or ""
 
         return device_model, profile_model
 
     async def show_compare_device(self) -> None:
         """Compare the selected device with the selected profile."""
-
-        if self.compare_device is None:
-            return
-
-        if self.compare_device_profile is None:
-            return
 
         try:
             await self._command_dispatcher(
@@ -1830,16 +1779,6 @@ class ConfigurationApp(App[None]):
     async def show_apply(self) -> None:
         """Apply the selected profile to the selected device."""
 
-        if self.apply_device is None:
-            return
-
-        if self.apply_profile is None:
-            return
-
-        apply_device = (
-            self.apply_device
-        )  # FIXME unnecessary variable when self.apply_device is a str
-
         try:
             await self._command_dispatcher(
                 CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
@@ -1857,7 +1796,7 @@ class ConfigurationApp(App[None]):
 
         device_model = ""
         for device in self.devices_available:
-            if device.friendly_name == apply_device:
+            if device.friendly_name == self.apply_device:
                 device_model = device.model_id
                 break
 
@@ -1889,7 +1828,7 @@ class ConfigurationApp(App[None]):
 
             def run_apply() -> ProfileApplyResult:
                 return engine.apply(
-                    apply_device,
+                    self.apply_device,
                     profile,
                     on_progress=update_apply_progress,
                 )
@@ -1898,14 +1837,17 @@ class ConfigurationApp(App[None]):
             difference = apply_result.difference
 
             if apply_result.verified:
-                self.mark_device_success(apply_device)
+                self.mark_device_success(self.apply_device)
 
         except (
             ValueError,
             OSError,
             TimeoutError,
-        ):
-            self.mark_device_unavailable(apply_device)
+        ) as exc:
+            self.show_operation_failure(f"Unable to write profile: {exc}")
+            if not isinstance(exc, ValueError):
+                self.mark_device_unavailable(self.apply_device)
+
             await self._command_dispatcher(CommandDispatcherDirection.FORWARD)
             return
 
@@ -2032,7 +1974,7 @@ class ConfigurationApp(App[None]):
             self.update_instruction(f"Refresh failed: {exc}", error=True)
             return False
 
-        selected_name: str | None = None
+        selected_name: str = ""
         if device_list.index is not None:
             index = device_list.index
             if 0 <= index < len(self.devices_available):
@@ -2054,7 +1996,7 @@ class ConfigurationApp(App[None]):
             return True
 
         new_index = 0
-        if selected_name is not None:
+        if selected_name:
             for index, device in enumerate(self.devices_available):
                 if device.friendly_name == selected_name:
                     new_index = index

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from configuration_engine.configuration_engine import ConfigurationEngine
 from configuration_engine.device_definition import DeviceDefinition, DeviceProperty
+from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
 from configuration_engine.device_summary import DeviceSummary
 from configuration_engine.profile import Profile
@@ -16,14 +17,15 @@ class FakeBackend:
     def snapshot(
         self,
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
-        del vendor
+        del vendor, timeout
         return DeviceSnapshot(
             backend="test",
             device_id=device_id,
-            model="TestModel",
+            model=model,
             values={"testProperty": self.test_property},
         )
 
@@ -37,6 +39,25 @@ class FakeBackend:
                 firmware=None,
             ),
         ]
+
+    def info(
+        self,
+        device_id: str,
+        timeout: float = 45.0,
+    ) -> DeviceInfo:
+        del device_id, timeout
+        return DeviceInfo(
+            friendly_name="test-device",
+            ieee_address="test-ieee-address",
+            manufacturer="Test",
+            model_id="TestModel",
+            firmware=None,
+            network_address=None,
+            power_source=None,
+            type=None,
+            supported=True,
+            interview_state=None,
+        )
 
     def definition(
         self,
@@ -292,8 +313,9 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
 
     def delayed_snapshot(
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
         nonlocal snapshot_calls
 
@@ -301,8 +323,9 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
 
         snapshot = original_snapshot(
             device_id,
-            timeout,
             vendor,
+            model,
+            timeout,
         )
 
         if snapshot_calls == 1:

@@ -13,7 +13,7 @@ def test_power_type_is_included_as_device_information() -> None:
         label="PowerType",
         property_type="enum",
         access=ACCESS_READ_ONLY,
-        category=None,
+        category="",
         description="Set the power type for the device.",
         unit=None,
         values=["Non Neutral", "Neutral"],

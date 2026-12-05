@@ -15,7 +15,7 @@ def test_device_bind_number_is_device_information() -> None:
         label="Device Bind Number",
         property_type="numeric",
         access=ACCESS_READ_ONLY,
-        category=None,
+        category="",
         description="Number of bindings for this device.",
         unit=None,
         values=[],

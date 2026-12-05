@@ -22,7 +22,7 @@ def test_parse_snapshot() -> None:
 
     assert snapshot.backend == "zigbee2mqtt"
     assert snapshot.device_id == "0x123456789abcdef"
-    assert snapshot.model is None
+    assert snapshot.model == ""
 
     assert snapshot.values["minimumLevel"] == 40
     assert snapshot.values["maximumLevel"] == 255

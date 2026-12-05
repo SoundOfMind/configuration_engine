@@ -37,8 +37,9 @@ class Zigbee2MqttBackend(Backend):
     def snapshot(
         self,
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
         """Return the current state of a Zigbee2MQTT device."""
 
@@ -49,12 +50,10 @@ class Zigbee2MqttBackend(Backend):
             timeout,
         )
 
-        canonical_vendor = vendor or definition.vendor
-
         configured = self._mqtt_get_properties.get(
-            canonical_vendor,
+            vendor,
             {},
-        ).get(definition.model)
+        ).get(model)
 
         if configured is not None:
             property_name = configured
@@ -83,24 +82,22 @@ class Zigbee2MqttBackend(Backend):
                     continue
 
             if payload is None or property_name is None:
-                raise TimeoutError(
-                    f"No MQTT GET property responded for {definition.vendor} {definition.model}."
-                )
+                raise TimeoutError(f"No MQTT GET property responded for {vendor} {model}.")
 
             if self._on_mqtt_get_property_discovered is not None:
                 self._on_mqtt_get_property_discovered(
-                    canonical_vendor,
-                    definition.model,
+                    vendor,
+                    model,
                     property_name,
                 )
 
             self._mqtt_get_properties.setdefault(
-                canonical_vendor,
+                vendor,
                 {},
-            )[definition.model] = property_name
+            )[model] = property_name
 
         if payload is None:
-            raise TimeoutError(f"No MQTT GET response for {definition.vendor} {definition.model}.")
+            raise TimeoutError(f"No MQTT GET response for {vendor} {model}.")
 
         return self._parser.parse(
             device_id=device_id,

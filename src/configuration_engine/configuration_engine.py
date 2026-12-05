@@ -87,12 +87,13 @@ class ConfigurationEngine:
     ) -> DeviceSnapshot:
         """Return the current state of a device."""
 
-        device = self._require_device(device_id, timeout)
+        info = self.info(device_id, timeout)
 
         return self._backend.snapshot(
             device_id,
+            info.manufacturer,
+            info.model_id,
             timeout,
-            device.manufacturer,
         )
 
     def capture(
@@ -102,8 +103,15 @@ class ConfigurationEngine:
     ) -> Profile:
         """Capture a device configuration as a profile."""
 
-        snapshot = self.snapshot(
+        info = self.info(
             device_id,
+            timeout,
+        )
+
+        snapshot = self._backend.snapshot(
+            device_id,
+            info.manufacturer,
+            info.model_id,
             timeout,
         )
 
@@ -126,8 +134,8 @@ class ConfigurationEngine:
 
         return Profile.from_snapshot(
             filtered_snapshot,
-            vendor=definition.vendor,
-            model=definition.model,
+            vendor=info.manufacturer,
+            model=info.model_id,
         )
 
     def compare(
@@ -161,6 +169,11 @@ class ConfigurationEngine:
             timeout,
         )
 
+        info = self.info(
+            device,
+            timeout,
+        )
+
         definition = self.definition(
             device,
             timeout,
@@ -172,18 +185,18 @@ class ConfigurationEngine:
         if profile.model is None:
             raise ValueError("Cannot apply profile: profile model is unknown.")
 
-        if profile.vendor != definition.vendor:
+        if profile.vendor != info.manufacturer:
             raise ValueError(
                 "Cannot apply profile: vendor mismatch: "
                 f"profile={profile.vendor!r}, "
-                f"device={definition.vendor!r}."
+                f"device={info.manufacturer!r}."
             )
 
-        if profile.model != definition.model:
+        if profile.model != info.model_id:
             raise ValueError(
                 "Cannot apply profile: model mismatch: "
                 f"profile={profile.model!r}, "
-                f"device={definition.model!r}."
+                f"device={info.model_id!r}."
             )
 
         desired = ProfileFilter().filter(
