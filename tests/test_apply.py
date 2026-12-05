@@ -150,7 +150,7 @@ def test_apply_returns_applied_differences() -> None:
     assert item.desired_value == "new"
 
 
-def test_apply_rejects_vendor_mismatch_without_writing() -> None:
+def test_apply_accepts_vendor_mismatch_when_model_matches() -> None:
     backend = FakeBackend()
     engine = ConfigurationEngine(backend)
 
@@ -158,18 +158,16 @@ def test_apply_rejects_vendor_mismatch_without_writing() -> None:
         vendor="WrongVendor",
         model="TestModel",
         values={
-            "dimmingMode": "Trailing Edge",
+            "testProperty": "new",
         },
     )
 
-    try:
-        engine.apply("test-device", profile)
-    except ValueError as exc:
-        assert "vendor mismatch" in str(exc)
-    else:
-        raise AssertionError("Expected vendor mismatch to raise ValueError.")
+    difference = engine.apply("test-device", profile)
 
-    assert backend.set_calls == []
+    assert backend.set_calls == [
+        ("test-device", "testProperty", "new"),
+    ]
+    assert difference.verified
 
 
 def test_apply_rejects_model_mismatch_without_writing() -> None:

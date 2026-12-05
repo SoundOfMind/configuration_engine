@@ -185,13 +185,6 @@ class ConfigurationEngine:
         if profile.model is None:
             raise ValueError("Cannot apply profile: profile model is unknown.")
 
-        if profile.vendor != info.manufacturer:
-            raise ValueError(
-                "Cannot apply profile: vendor mismatch: "
-                f"profile={profile.vendor!r}, "
-                f"device={info.manufacturer!r}."
-            )
-
         if profile.model != info.model_id:
             raise ValueError(
                 "Cannot apply profile: model mismatch: "
