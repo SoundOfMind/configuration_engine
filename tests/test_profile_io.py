@@ -26,3 +26,17 @@ def test_profile_round_trip(
     restored = ProfileReader.read(path)
 
     assert restored == profile
+
+
+def test_legacy_profile_without_version_loads_as_version_0(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "legacy.yaml"
+    path.write_text(
+        "vendor: Legacy Vendor\nmodel: TestModel\nvalues:\n  oldProperty: value\n",
+        encoding="utf-8",
+    )
+
+    restored = ProfileReader.read(path)
+
+    assert restored.version == 0

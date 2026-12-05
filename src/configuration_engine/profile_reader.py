@@ -21,4 +21,5 @@ class ProfileReader:
             vendor=document.get("vendor"),
             model=document.get("model"),
             values=document["values"],
+            version=document.get("version", 0),
         )

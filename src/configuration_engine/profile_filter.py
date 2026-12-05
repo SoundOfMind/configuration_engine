@@ -37,4 +37,5 @@ class ProfileFilter:
             vendor=profile.vendor,
             model=profile.model,
             values=values,
+            version=profile.version,
         )

@@ -160,6 +160,7 @@ def test_apply_accepts_vendor_mismatch_when_model_matches() -> None:
         values={
             "testProperty": "new",
         },
+        version=0,
     )
 
     difference = engine.apply("test-device", profile)
@@ -168,6 +169,28 @@ def test_apply_accepts_vendor_mismatch_when_model_matches() -> None:
         ("test-device", "testProperty", "new"),
     ]
     assert difference.verified
+
+
+def test_apply_rejects_version_1_vendor_mismatch_without_writing() -> None:
+    backend = FakeBackend()
+    engine = ConfigurationEngine(backend)
+
+    profile = Profile(
+        vendor="WrongVendor",
+        model="TestModel",
+        values={
+            "testProperty": "new",
+        },
+    )
+
+    try:
+        engine.apply("test-device", profile)
+    except ValueError as exc:
+        assert "vendor mismatch" in str(exc)
+    else:
+        raise AssertionError("Expected vendor mismatch to raise ValueError.")
+
+    assert backend.set_calls == []
 
 
 def test_apply_rejects_model_mismatch_without_writing() -> None:
@@ -232,6 +255,27 @@ def test_apply_rejects_profile_with_unknown_model() -> None:
         assert "model is unknown" in str(exc)
     else:
         raise AssertionError("Expected unknown model to raise ValueError.")
+
+    assert backend.set_calls == []
+
+
+def test_apply_rejects_unsupported_profile_version() -> None:
+    backend = FakeBackend()
+    engine = ConfigurationEngine(backend)
+
+    profile = Profile(
+        vendor="Test",
+        model="TestModel",
+        values={"testProperty": "new"},
+        version=2,
+    )
+
+    try:
+        engine.apply("test-device", profile)
+    except ValueError as exc:
+        assert "unsupported profile version" in str(exc)
+    else:
+        raise AssertionError("Expected unsupported profile version to raise ValueError.")
 
     assert backend.set_calls == []
 

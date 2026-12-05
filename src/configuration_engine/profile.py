@@ -17,6 +17,7 @@ class Profile:
     vendor: str | None
     model: str | None
     values: dict[str, Any]
+    version: int = 1
 
     @classmethod
     def from_snapshot(
@@ -24,6 +25,7 @@ class Profile:
         snapshot: DeviceSnapshot,
         vendor: str | None = None,
         model: str | None = None,
+        version: int = 1,
     ) -> Profile:
         """Create a profile from a device snapshot."""
 

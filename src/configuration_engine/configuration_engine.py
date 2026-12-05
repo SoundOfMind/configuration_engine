@@ -179,6 +179,11 @@ class ConfigurationEngine:
             timeout,
         )
 
+        if profile.version not in (0, 1):
+            raise ValueError(
+                f"Cannot apply profile: unsupported profile version {profile.version}."
+            )
+
         if profile.vendor is None:
             raise ValueError("Cannot apply profile: profile vendor is unknown.")
 
@@ -190,6 +195,13 @@ class ConfigurationEngine:
                 "Cannot apply profile: model mismatch: "
                 f"profile={profile.model!r}, "
                 f"device={info.model_id!r}."
+            )
+
+        if profile.version == 1 and profile.vendor != info.manufacturer:
+            raise ValueError(
+                "Cannot apply profile: vendor mismatch: "
+                f"profile={profile.vendor!r}, "
+                f"device={info.manufacturer!r}."
             )
 
         desired = ProfileFilter().filter(
