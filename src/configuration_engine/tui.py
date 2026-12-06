@@ -45,7 +45,6 @@ from configuration_engine.locks import (
 from configuration_engine.profile_difference import ProfileApplyResult
 from configuration_engine.profile_repository import ProfileRepository
 from configuration_engine.settings import SettingsScreen
-from configuration_engine.startup import StartupScreen
 
 
 class Command(IntEnum):
@@ -193,7 +192,6 @@ class ConfigurationApp(App[None]):
         self.active_command: Command = Command.NOT_DEFINED
         self._command_progress: CommandProgress = CommandProgress.INACTIVE
         self.configuration_directory = default_configuration_directory()
-        self.help_returns_to_startup = False
         self.help_previous_workspace: list[str] = []
         self.help_previous_focus: str | None = None
         self.help_previous_title: str | None = None
@@ -1212,7 +1210,9 @@ class ConfigurationApp(App[None]):
             profile_list.index = 0
 
         if not await self.show_profile():
-            await self._command_dispatcher(CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_USER_FINAL)
+            await self._command_dispatcher(
+                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_USER_FINAL
+            )
 
     async def profile_deleting_1(self, event: events.Key) -> None:
         """Initialize profile deletion."""
@@ -2174,8 +2174,7 @@ class ConfigurationApp(App[None]):
             self.push_screen(FirstRunScreen(), self._first_run_complete)
             return
 
-        self.hide_navigation_chrome()
-        self.push_screen(StartupScreen(), self._startup_complete)
+        self.load_devices()
 
     def _first_run_complete(
         self,
@@ -2189,21 +2188,7 @@ class ConfigurationApp(App[None]):
             return
 
         self.configuration_directory = configuration_directory
-        self.push_screen(StartupScreen(), self._startup_complete)
-
-    def _startup_complete(
-        self,
-        result: object,
-    ) -> None:
-        """Finish startup and load the main application."""
-
         self.show_navigation_chrome()
-
-        if result == "help":
-            self.help_returns_to_startup = True
-            self.show_help()
-            return
-
         self.load_devices()
 
     def action_help(self) -> None:
@@ -2262,12 +2247,6 @@ class ConfigurationApp(App[None]):
         self.call_after_refresh(help_view.focus)
 
     def show_help_from_action_back(self) -> None:
-        if self.help_returns_to_startup:
-            self.help_returns_to_startup = False
-            self.query_one("#command-title").display = False
-            self.push_screen(StartupScreen(), self._startup_complete)
-            return
-
         for widget_id in self.help_previous_workspace:
             self.query_one(f"#{widget_id}").display = True
 
