@@ -181,9 +181,6 @@ class ConfigurationApp(App[None]):
 
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         Binding("escape", "back", "Back"),
-        Binding("question_mark", "help", "Help"),
-        Binding("r", "refresh_devices", "Refresh"),
-        Binding("R", "refresh_devices", "Refresh"),
     ]
 
     def __init__(self) -> None:
@@ -1241,6 +1238,8 @@ class ConfigurationApp(App[None]):
         if event.key != "enter":
             return False
 
+        event.prevent_default()
+
         profile_name = self.profile_list_selected_profile
         repository = self.profile_repository()
 
@@ -1250,7 +1249,6 @@ class ConfigurationApp(App[None]):
             FileNotFoundError,
             OSError,
         ) as exc:
-            event.prevent_default()
             await self.show_profile()
             self.update_instruction(f"Delete failed: {exc}.\nPress Esc.")
             return False
