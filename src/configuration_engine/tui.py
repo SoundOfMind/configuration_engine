@@ -266,8 +266,10 @@ class ConfigurationApp(App[None]):
     ) -> ListItem:
         """Create a device list item with its current session status."""
 
+        name = device.friendly_name or device.ieee_address
+
         return ListItem(
-            Label(f"{number:>2}  {device.friendly_name}"),
+            Label(f"{number:>2}  {name}"),
             classes=self.device_status_class(device.friendly_name),
         )
 
@@ -1884,8 +1886,7 @@ class ConfigurationApp(App[None]):
             self.devices_available,
             start=1,
         ):
-            name = device.friendly_name or device.ieee_address
-            device_list.append(ListItem(Label(f"{index:>2}  {name}")))
+            device_list.append(self.make_device_list_item(index, device))
 
         command_list = self.query_one("#command-list", ListView)
         command_list.display = True
