@@ -70,7 +70,7 @@ class FileLock:
                     operation,
                 )
 
-        except (OSError, BlockingIOError) as exc:
+        except OSError as exc:
             stream.close()
 
             if self._blocking:

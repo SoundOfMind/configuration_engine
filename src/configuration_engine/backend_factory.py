@@ -32,7 +32,7 @@ def create_backend(
 
     try:
         client.connect()
-    except Exception as exc:
+    except (OSError, TimeoutError) as exc:
         raise RuntimeError(
             f"Unable to connect to the MQTT broker at "
             f"{configuration.mqtt.host}:{configuration.mqtt.port}. "

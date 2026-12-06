@@ -565,7 +565,6 @@ class SettingsScreen(ModalScreen[Path | None]):
 
         except (
             OSError,
-            PermissionError,
             TypeError,
             ValueError,
             yaml.YAMLError,

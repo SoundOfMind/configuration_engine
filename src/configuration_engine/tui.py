@@ -1179,11 +1179,7 @@ class ConfigurationApp(App[None]):
                 self.profile_list_selected_profile,
                 new_name,
             )
-        except (
-            FileExistsError,
-            FileNotFoundError,
-            OSError,
-        ) as exc:
+        except OSError as exc:
             event.prevent_default()
             self.update_instruction(
                 f"Rename failed: {exc}\nUse a new name and press Enter OR press Esc."
@@ -1245,10 +1241,7 @@ class ConfigurationApp(App[None]):
 
         try:
             repository.delete_profile(profile_name)
-        except (
-            FileNotFoundError,
-            OSError,
-        ) as exc:
+        except OSError as exc:
             await self.show_profile()
             self.update_instruction(f"Delete failed: {exc}.\nPress Esc.")
             return False

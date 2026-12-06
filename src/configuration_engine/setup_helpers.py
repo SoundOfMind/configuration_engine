@@ -72,7 +72,7 @@ def test_mqtt_connection(
 
     try:
         client.connect()
-    except Exception as exc:
+    except (OSError, TimeoutError) as exc:
         raise RuntimeError(
             f"Unable to connect to the MQTT broker at {host}:{port}. Check the MQTT settings."
         ) from exc

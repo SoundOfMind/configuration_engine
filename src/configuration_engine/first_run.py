@@ -576,11 +576,7 @@ class FirstRunScreen(ModalScreen[Path | None]):
 
             write_location_pointer(directory)
 
-        except (
-            FileExistsError,
-            OSError,
-            PermissionError,
-        ) as exc:
+        except OSError as exc:
             self._show_error(f"Unable to save configuration: {exc}")
             return
 
