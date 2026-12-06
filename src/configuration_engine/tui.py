@@ -598,7 +598,8 @@ class ConfigurationApp(App[None]):
                             case CommandProgress.WAITING_FOR_USER_1:
                                 # on_list_view_selected()  case "selection-list"
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_2
-                                self.show_profile()
+                                if not await self.show_profile():
+                                    self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
 
                             case CommandProgress.WAITING_FOR_USER_2:
                                 # on_key()  profile_delete_1()
@@ -654,7 +655,7 @@ class ConfigurationApp(App[None]):
                                 await self.show_profiles_compare()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
 
-                    case Command.DEVICE_INFO:
+                    case Command.DEVICE_INFO | Command.DEVICE_SNAPSHOT | Command.DEVICE_ANALYZE:
                         match self.command_progress:
                             case CommandProgress.INACTIVE:
                                 # on_list_view_selected()  case "command-list"
@@ -682,96 +683,30 @@ class ConfigurationApp(App[None]):
                                 )
 
                                 self.update_instruction("Please wait...")
-                                self._start_operation(
-                                    self.show_device_info(),
-                                    CommandProgress.WAITING_FOR_READ_1,
-                                )
 
+                                match self.active_command:
+                                    case Command.DEVICE_INFO:
+                                        self._start_operation(
+                                            self.show_device_info(),
+                                            CommandProgress.WAITING_FOR_READ_1,
+                                        )
+
+                                    case Command.DEVICE_SNAPSHOT:
+                                        self._start_operation(
+                                            self.show_device_snapshot(),
+                                            CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
+                                        )
+
+                                    case Command.DEVICE_ANALYZE:
+                                        self._start_operation(
+                                            self.show_device_analyze(),
+                                            CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
+                                        )
                             case (
                                 CommandProgress.WAITING_FOR_READ_1
                                 | CommandProgress.WAITING_FOR_READ_WRITE_FINAL
                             ):
-                                # show_device_info()
-                                self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
-
-                    case Command.DEVICE_SNAPSHOT:
-                        match self.command_progress:
-                            case CommandProgress.INACTIVE:
-                                # on_list_view_selected()  case "command-list"
-                                self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                                command_list.display = False
-                                command_title.display = True
-                                self.update_command_title(self.active_command.name)
-                                self.query_one("#selection-view").display = True
-                                self.query_one("#detail-view").display = False
-                                self.update_instruction("Select the device.")
-                                if not self.snapshot_device:
-                                    await self._show_device_selector()
-                                else:
-                                    self.selection_list_mode = SelectionListMode.DEVICE
-                                    selector = self.query_one("#selection-list", ListView)
-                                    selector.display = True
-                                    self.call_after_refresh(selector.focus)
-
-                            case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  _handle_device_selection()
-                                self.query_one("#selection-view").display = False
-                                self.update_command_title(
-                                    self.active_command.name,
-                                    self.snapshot_device,
-                                )
-
-                                self.update_instruction("Please wait...")
-                                self._start_operation(
-                                    self.show_device_snapshot(),
-                                    CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
-                                )
-
-                            case (
-                                CommandProgress.WAITING_FOR_READ_1
-                                | CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-                            ):
-                                # show_device_snapshot()
-                                self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
-
-                    case Command.DEVICE_ANALYZE:
-                        match self.command_progress:
-                            case CommandProgress.INACTIVE:
-                                # on_list_view_selected()  case "command-list"
-                                self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                                command_list.display = False
-                                command_title.display = True
-                                self.update_command_title(self.active_command.name)
-                                self.query_one("#selection-view").display = True
-                                self.query_one("#detail-view").display = False
-                                self.update_instruction("Select the device.")
-                                if not self.snapshot_device:
-                                    await self._show_device_selector()
-                                else:
-                                    self.selection_list_mode = SelectionListMode.DEVICE
-                                    selector = self.query_one("#selection-list", ListView)
-                                    selector.display = True
-                                    self.call_after_refresh(selector.focus)
-
-                            case CommandProgress.WAITING_FOR_USER_1:
-                                # on_list_view_selected()  _handle_device_selection()
-                                self.query_one("#selection-view").display = False
-                                self.update_command_title(
-                                    self.active_command.name,
-                                    self.snapshot_device,
-                                )
-
-                                self.update_instruction("Please wait...")
-                                self._start_operation(
-                                    self.show_device_analyze(),
-                                    CommandProgress.WAITING_FOR_READ_WRITE_FINAL,
-                                )
-
-                            case (
-                                CommandProgress.WAITING_FOR_READ_1
-                                | CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-                            ):
-                                # show_device_analyze()
+                                # show_device_info(), show_device_snapshot(), show_device_analyze()
                                 self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL
 
                     case Command.DEVICE_CAPTURE:
@@ -1137,6 +1072,7 @@ class ConfigurationApp(App[None]):
             self.update_instruction(
                 "At least two profiles required for comparison.\nPress Esc to return."
             )
+
             return False
 
         if self.active_command == Command.PROFILES_COMPARE:
@@ -1148,7 +1084,7 @@ class ConfigurationApp(App[None]):
         self.call_after_refresh(selection_list.focus)
         return True
 
-    def show_profile(self) -> bool:
+    async def show_profile(self) -> bool:
         """Display the selected profile."""
 
         repository = self.profile_repository()
@@ -1275,7 +1211,8 @@ class ConfigurationApp(App[None]):
         elif self.profiles_available:
             profile_list.index = 0
 
-        self.show_profile()
+        if not await self.show_profile():
+            await self._command_dispatcher(CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_USER_FINAL)
 
     async def profile_deleting_1(self, event: events.Key) -> None:
         """Initialize profile deletion."""
@@ -1312,7 +1249,7 @@ class ConfigurationApp(App[None]):
             OSError,
         ) as exc:
             event.prevent_default()
-            self.show_profile()
+            await self.show_profile()
             self.update_instruction(f"Delete failed: {exc}.\nPress Esc.")
             return False
 
@@ -1434,10 +1371,6 @@ class ConfigurationApp(App[None]):
         """Display device information."""
 
         try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_1
-            )
-
             await asyncio.sleep(0)
             if self._finish_abandoned_operation():
                 return
@@ -1499,10 +1432,6 @@ class ConfigurationApp(App[None]):
         """Capture and display the current snapshot."""
 
         try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-            )
-
             await asyncio.sleep(0)
             if self._finish_abandoned_operation():
                 return
@@ -1559,9 +1488,9 @@ class ConfigurationApp(App[None]):
         """Display device analysis."""
 
         try:
-            await self._command_dispatcher(
-                CommandDispatcherDirection.SET, CommandProgress.WAITING_FOR_READ_WRITE_FINAL
-            )
+            await asyncio.sleep(0)
+            if self._finish_abandoned_operation():
+                return
 
             engine = ConfigurationEngine.from_file(self.configuration_path())
             analysis = await asyncio.to_thread(
@@ -1718,9 +1647,8 @@ class ConfigurationApp(App[None]):
         profile_model = ""
 
         if self.compare_device_profile:
-            repository = self.profile_repository()
-
             try:
+                repository = self.profile_repository()
                 profile = repository.read(self.compare_device_profile)
             except (
                 OSError,
@@ -2174,7 +2102,6 @@ class ConfigurationApp(App[None]):
 
             return
 
-        #        event.prevent_default() - FIXME Examine all paths for correct usage
         if event.key != "enter":
             return
 
