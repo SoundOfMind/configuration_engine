@@ -106,7 +106,7 @@ class ExitConfirmationScreen(ModalScreen[bool]):
     ESCAPE_TO_MINIMIZE = False
 
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
-        Binding("escape", "stay", "Stay", show=False, priority=True),
+        Binding("escape", "stay", "Stay", show=False),
     ]
 
     DEFAULT_CSS = """
@@ -181,6 +181,7 @@ class ConfigurationApp(App[None]):
 
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         Binding("escape", "back", "Back"),
+        Binding("question_mark", "help", "Help"),
     ]
 
     def __init__(self) -> None:
@@ -422,7 +423,8 @@ class ConfigurationApp(App[None]):
             f"{message}\n"
             f"Command: {self.active_command.name}, "
             f"Progress: {self.command_progress.name}\n"
-            "Press Esc to return."
+            "Press Esc to return.",
+            error=True,
         )
 
     async def _populate_selection_list(
@@ -1169,7 +1171,8 @@ class ConfigurationApp(App[None]):
         except ValueError as exc:
             event.prevent_default()
             self.update_instruction(
-                f"Profile rename failed: {exc}\nUse a new name and press Enter OR press Esc."
+                f"Invalid profile name: {exc}",
+                error=True,
             )
 
             return
@@ -1182,7 +1185,8 @@ class ConfigurationApp(App[None]):
         except OSError as exc:
             event.prevent_default()
             self.update_instruction(
-                f"Rename failed: {exc}\nUse a new name and press Enter OR press Esc."
+                f"Profile rename failed: {exc}",
+                error=True,
             )
 
             return
@@ -1243,7 +1247,11 @@ class ConfigurationApp(App[None]):
             repository.delete_profile(profile_name)
         except OSError as exc:
             await self.show_profile()
-            self.update_instruction(f"Delete failed: {exc}.\nPress Esc.")
+            self.update_instruction(
+                f"Profile deletion failed: {exc}\nPress Esc to return to the profile list.",
+                error=True,
+            )
+
             return False
 
         self.profile_deleting_active = False
@@ -1300,7 +1308,9 @@ class ConfigurationApp(App[None]):
                     str(item.desired_value),
                 )
 
-        self.update_instruction("Press Esc to close OR Enter for complete.")
+        self.update_instruction(
+            "Esc: Choose different profiles.   Enter: Show complete comparison."
+        )
         table.display = True
         self.call_after_refresh(table.focus)
         return True
@@ -1564,7 +1574,8 @@ class ConfigurationApp(App[None]):
         except ValueError as exc:
             event.prevent_default()
             self.update_instruction(
-                f"Profile name failed: {exc}\nUse a new name and press Enter OR press Esc."
+                f"Invalid profile name: {exc}",
+                error=True,
             )
 
             return
@@ -1929,7 +1940,11 @@ class ConfigurationApp(App[None]):
             RuntimeError,
             TimeoutError,
         ) as exc:
-            self.update_instruction(f"Refresh failed: {exc}", error=True)
+            self.update_instruction(
+                f"Device refresh failed: {exc}\nPress R to retry.",
+                error=True,
+            )
+
             return False
 
         selected_name: str = ""
@@ -1946,7 +1961,7 @@ class ConfigurationApp(App[None]):
 
         if not self.devices_available:
             device_list.index = None
-            self.update_instruction("No devices found.")
+            self.update_instruction("No devices found through Zigbee2MQTT.\nPress R to refresh.")
 
             if devices_had_focus:
                 self.call_after_refresh(device_list.focus)
@@ -2064,16 +2079,6 @@ class ConfigurationApp(App[None]):
 
             return
 
-        if event.key == "question mark":
-            event.prevent_default()
-            if (
-                self.command_progress == CommandProgress.INACTIVE
-                or self.command_progress == CommandProgress.WAITING_FOR_USER_1
-            ):
-                self.action_help()
-
-            return
-
         if event.key in {"r", "R"}:
             event.prevent_default()
             if self.command_progress == CommandProgress.INACTIVE:
@@ -2184,9 +2189,15 @@ class ConfigurationApp(App[None]):
         self.load_devices()
 
     def action_help(self) -> None:
-        """Show Help unless a command is waiting for a read."""
+        """Display help when the application is in a safe state."""
 
         if self.command_progress == CommandProgress.WAITING_FOR_READ_1:
+            return
+
+        if self.command_progress not in (
+            CommandProgress.INACTIVE,
+            CommandProgress.WAITING_FOR_USER_1,
+        ):
             return
 
         self.show_help()
@@ -2251,14 +2262,16 @@ class ConfigurationApp(App[None]):
         if self.help_previous_instruction is not None:
             instruction.update(self.help_previous_instruction)
 
+        previous_focus = self.help_previous_focus
+
         self.help_previous_workspace = []
         self.help_previous_focus = None
         self.help_previous_title = None
         self.help_previous_instruction = None
 
-        if self.help_previous_focus is not None:
-            previous_focus = self.query_one(f"#{self.help_previous_focus}")
-            self.call_after_refresh(previous_focus.focus)
+        if previous_focus is not None:
+            previous_widget = self.query_one(f"#{previous_focus}")
+            self.call_after_refresh(previous_widget.focus)
 
     def _program_setup_complete(
         self,
@@ -2276,13 +2289,13 @@ class ConfigurationApp(App[None]):
 
         if configuration_directory is None:
             command_list.index = Command.PROGRAM_SETUP
-            self.update_instruction("Select a device, then choose a command.")
+            self.update_instruction("Choose a command.")
             self.call_after_refresh(command_list.focus)
             return
 
         self.configuration_directory = configuration_directory
         command_list.index = Command.PROGRAM_SETUP
-        self.update_instruction("Select a device, then choose a command.")
+        self.update_instruction("Choose a command.")
         self.call_after_refresh(command_list.focus)
 
     def show_program_setup(self) -> None:
