@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 from configuration_engine.analysis import Analysis
@@ -10,6 +9,7 @@ from configuration_engine.backend_factory import create_backend
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_loader import ConfigurationLoader
 from configuration_engine.configuration_paths import credentials_file
+from configuration_engine.credentials import MqttCredentials
 from configuration_engine.credentials_loader import CredentialsLoader
 from configuration_engine.device_definition import DeviceDefinition
 from configuration_engine.device_info import DeviceInfo
@@ -39,21 +39,14 @@ class ConfigurationEngine:
         configuration = ConfigurationLoader.load(configuration_path)
 
         credentials_path = credentials_file(configuration_path.parent)
+        credentials = MqttCredentials()
 
         if credentials_path.is_file():
             credentials = CredentialsLoader.load(credentials_path)
 
-            configuration = replace(
-                configuration,
-                mqtt=replace(
-                    configuration.mqtt,
-                    username=credentials.username,
-                    password=credentials.password,
-                ),
-            )
-
         return cls.from_configuration(
             configuration,
+            credentials=credentials,
             configuration_path=configuration_path,
         )
 
@@ -61,13 +54,17 @@ class ConfigurationEngine:
     def from_configuration(
         cls,
         configuration: Configuration,
+        credentials: MqttCredentials | None = None,
         configuration_path: str | Path | None = None,
     ) -> ConfigurationEngine:
         """Create an engine from an existing Configuration object."""
 
         backend = create_backend(
             configuration,
-            Path(configuration_path) if configuration_path is not None else None,
+            configuration_path=(
+                Path(configuration_path) if configuration_path is not None else None
+            ),
+            credentials=credentials,
         )
 
         return cls(backend)

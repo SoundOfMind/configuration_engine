@@ -234,3 +234,92 @@ def test_update_rejects_invalid_current_configuration(tmp_path: Path) -> None:
         ConfigurationLoader.update_mqtt_get_property(
             path, "Inovelli", "VZM31-SN", "levelConfigOnLevel"
         )
+
+
+def test_load_migrates_legacy_configuration(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    original = _document()
+    original["mqtt"]["username"] = "mqtt_user"
+    original["mqtt"]["password"] = "mqtt_password"
+    original["mqtt_get_properties"] = {"Inovelli": {"VZM31-SN": "levelConfigOnLevel"}}
+    _write_configuration(path, original)
+
+    configuration = ConfigurationLoader.load(path)
+
+    migrated = yaml.safe_load(path.read_text(encoding="utf-8"))
+    backup = path.with_name("config.yaml.bak")
+
+    assert migrated["config_version"] == 2
+    assert migrated["homeassistant"] == {
+        "auto": True,
+        "host": "",
+        "port": 80,
+    }
+    assert migrated["mqtt"]["username"] == "mqtt_user"
+    assert migrated["mqtt"]["password"] == "mqtt_password"
+    assert migrated["mqtt_get_properties"] == original["mqtt_get_properties"]
+
+    assert backup.is_file()
+    assert yaml.safe_load(backup.read_text(encoding="utf-8")) == original
+
+    assert configuration.homeassistant.auto is True
+    assert configuration.homeassistant.host == ""
+    assert configuration.homeassistant.port == 80
+    assert _is_read_only(path)
+    assert _is_read_only(backup)
+
+
+def test_load_does_not_repeat_migration(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    document = _document()
+    document["config_version"] = 2
+    document["homeassistant"] = {
+        "auto": True,
+        "host": "",
+        "port": 80,
+    }
+    _write_configuration(path, document)
+
+    ConfigurationLoader.load(path)
+
+    assert not path.with_name("config.yaml.bak").exists()
+
+
+def test_load_rejects_future_configuration_version(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    document = _document()
+    document["config_version"] = 3
+    _write_configuration(path, document)
+    original_contents = path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="newer than supported"):
+        ConfigurationLoader.load(path)
+
+    assert path.read_text(encoding="utf-8") == original_contents
+    assert not path.with_name("config.yaml.bak").exists()
+
+
+def test_update_mqtt_get_property_migrates_legacy_configuration(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    original = _document()
+    _write_configuration(path, original)
+
+    changed = ConfigurationLoader.update_mqtt_get_property(
+        path,
+        "Inovelli",
+        "VZM31-SN",
+        "levelConfigOnLevel",
+    )
+
+    migrated = yaml.safe_load(path.read_text(encoding="utf-8"))
+    backup = path.with_name("config.yaml.bak")
+
+    assert changed is True
+    assert migrated["config_version"] == 2
+    assert migrated["homeassistant"]["auto"] is True
+    assert migrated["mqtt_get_properties"] == {"Inovelli": {"VZM31-SN": "levelConfigOnLevel"}}
+    assert yaml.safe_load(backup.read_text(encoding="utf-8")) == original
+    assert _is_read_only(path)
+    assert _is_read_only(backup)

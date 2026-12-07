@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import shutil
 import stat
+from ipaddress import ip_address
 from pathlib import Path
 from typing import ClassVar
 
@@ -23,9 +25,16 @@ from configuration_engine.configuration_paths import (
 )
 from configuration_engine.credentials import MqttCredentials
 from configuration_engine.credentials_loader import CredentialsLoader
+from configuration_engine.homeassistant_configuration import HomeAssistantConfiguration
+from configuration_engine.homeassistant_discovery import (
+    HomeAssistantDiscovery,
+    discover_homeassistant,
+    verify_homeassistant_connection,
+)
 from configuration_engine.mqtt_configuration import MqttConfiguration
 from configuration_engine.setup_helpers import (
     test_mqtt_connection,
+    test_zigbee2mqtt_connection,
     validate_mqtt_settings,
     write_location_pointer,
 )
@@ -44,7 +53,8 @@ class SettingsScreen(ModalScreen[Path | None]):
     }
 
     #settings-box {
-        width: 76;
+        width: 88;
+        max-width: 90%;
         height: auto;
         max-height: 90%;
         padding: 2 4;
@@ -67,6 +77,11 @@ class SettingsScreen(ModalScreen[Path | None]):
 
     .settings-error {
         color: orange;
+        margin-top: 1;
+    }
+
+    .settings-success {
+        color: green;
         margin-top: 1;
     }
 
@@ -100,6 +115,14 @@ class SettingsScreen(ModalScreen[Path | None]):
         self.mqtt_username = ""
         self.mqtt_password = ""
 
+        self.ha_auto = True
+        self.ha_manual_host = ""
+        self.ha_manual_port = "80"
+        self.ha_discovery: HomeAssistantDiscovery | None = None
+        self.ha_verified_address = ""
+        self.ha_manual_verified = False
+        self.ha_status = "Automatic discovery has not run yet."
+
         self.step = 1
 
     def on_key(self, event: events.Key) -> None:
@@ -126,6 +149,9 @@ class SettingsScreen(ModalScreen[Path | None]):
 
             self.mqtt_host = configuration.mqtt.host or ""
             self.mqtt_port = str(configuration.mqtt.port)
+            self.ha_auto = configuration.homeassistant.auto
+            self.ha_manual_host = configuration.homeassistant.host
+            self.ha_manual_port = str(configuration.homeassistant.port)
 
             credentials_path = credentials_file(self.configuration_directory)
 
@@ -272,10 +298,251 @@ class SettingsScreen(ModalScreen[Path | None]):
         self.configuration_directory = directory
         self.show_directory_step()
 
+    def start_homeassistant_discovery(self) -> None:
+        """Discover and verify Home Assistant without blocking the TUI."""
+
+        self.step = 2
+        self.ha_auto = True
+        self.ha_discovery = None
+        self.ha_verified_address = ""
+        self.ha_status = "Searching for Home Assistant..."
+
+        content = self.query_one("#settings-content", Static)
+        content.update(
+            "[bold]Configuration Engine — Settings[/bold]\n\n"
+            "Searching for Home Assistant on the local network..."
+        )
+        self._replace_controls(
+            [
+                Static(
+                    "Discovery may take several seconds. You can enter an address manually if discovery fails.",
+                    classes="settings-description",
+                ),
+                Horizontal(
+                    Button("Back", id="settings-ha-back"),
+                    classes="settings-buttons",
+                ),
+            ],
+        )
+        self.run_worker(
+            self._discover_homeassistant(),
+            name="settings-homeassistant-discovery",
+            exclusive=True,
+        )
+
+    async def _discover_homeassistant(self) -> None:
+        """Discover and verify Home Assistant off the UI thread."""
+
+        try:
+            discovery = await asyncio.to_thread(discover_homeassistant)
+            verified_address = await asyncio.to_thread(
+                verify_homeassistant_connection,
+                discovery,
+            )
+        except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+            self.ha_discovery = None
+            self.ha_verified_address = ""
+            self.ha_status = f"Automatic discovery failed: {exc}"
+        else:
+            self.ha_discovery = discovery
+            self.ha_verified_address = verified_address
+            self.ha_status = "Home Assistant is responding."
+
+        self.show_homeassistant_step()
+
+    def show_homeassistant_step(self) -> None:
+        """Display automatic discovery results or saved manual address fields."""
+
+        self.step = 2
+        content = self.query_one("#settings-content", Static)
+
+        if self.ha_auto:
+            if self.ha_discovery is not None and self.ha_verified_address:
+                address = self.ha_discovery.url_for(self.ha_verified_address)
+                details = (
+                    f"\n\\nDiscovered address: {address}\nHome Assistant responded successfully."
+                )
+                status_class = "settings-success"
+            else:
+                details = f"\n\n{self.ha_status}"
+                status_class = "settings-error"
+
+            content.update(
+                "[bold]Configuration Engine — Settings[/bold]\n\n"
+                "Home Assistant connection\n\n"
+                "Automatic discovery is selected." + details
+            )
+            controls: list[Widget] = [
+                Static(
+                    "Automatic discovery uses the Home Assistant service advertised on your local network.",
+                    classes="settings-description",
+                ),
+                Static(
+                    self.ha_status,
+                    id="settings-error",
+                    classes=status_class,
+                ),
+                Horizontal(
+                    Button("Retry Discovery", id="settings-ha-retry"),
+                    Button("Enter Manually", id="settings-ha-manual"),
+                    classes="settings-buttons",
+                ),
+                Horizontal(
+                    Button("Next", id="settings-ha-next", variant="primary"),
+                    Button("Back", id="settings-ha-back"),
+                    classes="settings-buttons",
+                ),
+            ]
+        else:
+            content.update(
+                "[bold]Configuration Engine — Settings[/bold]\n\n"
+                "Home Assistant connection\n\n"
+                "Enter the Home Assistant IP address and web port."
+            )
+            manual_status_class = (
+                "settings-success" if self.ha_manual_verified else "settings-description"
+            )
+            if self.ha_status.startswith("Home Assistant did not respond"):
+                manual_status_class = "settings-error"
+            controls = [
+                Label("IP address (IPv4 or IPv6)", classes="settings-label"),
+                Input(
+                    value=self.ha_manual_host,
+                    placeholder="e.g. 192.168.1.11",
+                    id="settings-ha-host",
+                ),
+                Label("HTTP port", classes="settings-label"),
+                Input(value=self.ha_manual_port, id="settings-ha-port"),
+                Static(self.ha_status, id="settings-error", classes=manual_status_class),
+                Horizontal(
+                    Button("Use Auto Discovery", id="settings-ha-auto"),
+                    classes="settings-buttons",
+                ),
+                Horizontal(
+                    Button("Next", id="settings-ha-next", variant="primary"),
+                    Button("Back", id="settings-ha-back"),
+                    classes="settings-buttons",
+                ),
+            ]
+
+        self._replace_controls(controls)
+        if not self.ha_auto:
+            self.call_after_refresh(lambda: self.query_one("#settings-ha-host", Input).focus())
+
+    def _capture_manual_homeassistant_values(self) -> None:
+        """Retain manual values when switching to automatic discovery."""
+
+        try:
+            self.ha_manual_host = self.query_one("#settings-ha-host", Input).value.strip()
+            self.ha_manual_port = self.query_one("#settings-ha-port", Input).value.strip()
+        except NoMatches:
+            pass
+
+    def start_manual_homeassistant_verification(self) -> None:
+        """Verify the manual Home Assistant address asynchronously."""
+
+        self.ha_manual_verified = False
+        self.ha_status = "Checking the Home Assistant address..."
+        self._replace_controls(
+            [
+                Static(self.ha_status, classes="settings-description"),
+                Horizontal(
+                    Button("Retry Connection", id="settings-ha-retry-manual"),
+                    classes="settings-buttons",
+                ),
+                Horizontal(
+                    Button("Next", id="settings-ha-next", variant="primary"),
+                    Button("Back", id="settings-ha-back"),
+                    classes="settings-buttons",
+                ),
+            ],
+        )
+        self.run_worker(
+            self._verify_manual_homeassistant(),
+            name="settings-homeassistant-manual-verification",
+            exclusive=True,
+        )
+
+    async def _verify_manual_homeassistant(self) -> None:
+        """Check the manually entered Home Assistant HTTP endpoint."""
+
+        discovery = HomeAssistantDiscovery(
+            addresses=(self.ha_manual_host,),
+            port=int(self.ha_manual_port),
+            scheme="http",
+            service_name="manual",
+        )
+        try:
+            verified_address = await asyncio.to_thread(
+                verify_homeassistant_connection,
+                discovery,
+            )
+        except OSError, TimeoutError, RuntimeError, ValueError:
+            self.ha_status = (
+                f"Home Assistant did not respond at "
+                f"{self.ha_manual_host}:{self.ha_manual_port}. "
+                "Check the IP address and HTTP port."
+            )
+            self.ha_manual_verified = False
+        else:
+            self.ha_verified_address = verified_address
+            self.ha_status = "Home Assistant is responding at the manual address."
+            self.ha_manual_verified = True
+
+        self.show_homeassistant_step()
+
+    def _read_homeassistant_values(self) -> bool:
+        """Validate the selected Home Assistant connection settings."""
+
+        if self.ha_auto:
+            if self.ha_discovery is None or not self.ha_verified_address:
+                self._show_error(
+                    "Home Assistant was not discovered. Retry discovery or enter its address manually."
+                )
+                return False
+            return True
+
+        host = self.query_one("#settings-ha-host", Input).value.strip()
+        port = self.query_one("#settings-ha-port", Input).value.strip()
+
+        if not host:
+            self._show_error("Home Assistant IP address is required.")
+            return False
+
+        try:
+            ip_address(host)
+        except ValueError:
+            self._show_error("Enter a valid IPv4 or IPv6 address.")
+            return False
+
+        try:
+            port_number = int(port)
+        except ValueError:
+            self._show_error("Home Assistant port must be a number.")
+            return False
+
+        if not 1 <= port_number <= 65535:
+            self._show_error("Home Assistant port must be between 1 and 65535.")
+            return False
+
+        self.ha_manual_host = host
+        self.ha_manual_port = str(port_number)
+        return True
+
+    def _homeassistant_summary(self) -> str:
+        """Return a concise description of the selected HA configuration."""
+
+        if self.ha_auto:
+            if self.ha_discovery is None:
+                return "Automatic discovery"
+            return f"Automatic discovery ({self.ha_verified_address})"
+
+        return f"Manual ({self.ha_manual_host}:{self.ha_manual_port})"
+
     def show_mqtt_step(self) -> None:
         """Display the MQTT configuration step."""
 
-        self.step = 2
+        self.step = 3
 
         content = self.query_one(
             "#settings-content",
@@ -333,6 +600,10 @@ class SettingsScreen(ModalScreen[Path | None]):
                 ),
                 Horizontal(
                     Button(
+                        "Test Connection",
+                        id="settings-mqtt-test",
+                    ),
+                    Button(
                         "Next",
                         id="settings-mqtt-next",
                         variant="primary",
@@ -354,7 +625,7 @@ class SettingsScreen(ModalScreen[Path | None]):
     def show_confirmation_step(self) -> None:
         """Display the settings confirmation step."""
 
-        self.step = 3
+        self.step = 4
 
         content = self.query_one(
             "#settings-content",
@@ -374,6 +645,9 @@ class SettingsScreen(ModalScreen[Path | None]):
     {self.configuration_directory}
 
     {directory_message}
+
+    Home Assistant:
+    {self._homeassistant_summary()}
 
     MQTT host:
     {self.mqtt_host}
@@ -423,10 +697,22 @@ class SettingsScreen(ModalScreen[Path | None]):
         children = list(container.children)
 
         for child in children:
-            if child.id != "settings-content":
+            if child.id not in {"settings-content", "settings-error"}:
                 child.remove()
 
+        # Keep the status widget if this screen already has one.
+        try:
+            status = container.query_one("#settings-error", Static)
+        except NoMatches:
+            status = None
+
+        if status is not None:
+            status.update("")
+            status.remove_class("settings-error", "settings-success")
+
         for widget in widgets:
+            if widget.id == "settings-error" and status is not None:
+                continue
             container.mount(widget)
 
     def _read_mqtt_values(self) -> bool:
@@ -458,14 +744,45 @@ class SettingsScreen(ModalScreen[Path | None]):
 
         return True
 
+    def test_zigbee2mqtt(self) -> None:
+        """Test the MQTT connection and Zigbee2MQTT bridge status."""
+
+        if not self._read_mqtt_values():
+            return
+
+        try:
+            test_zigbee2mqtt_connection(
+                host=self.mqtt_host,
+                port=int(self.mqtt_port),
+                username=self.mqtt_username,
+                password=self.mqtt_password,
+            )
+        except RuntimeError as exc:
+            self._show_error(str(exc))
+            return
+
+        self._show_success("MQTT connected; Zigbee2MQTT bridge is online.")
+
     def next_step(self) -> None:
         """Advance to the next Settings step."""
 
         if self.step == 1:
-            self.show_mqtt_step()
+            if self.ha_auto:
+                self.start_homeassistant_discovery()
+            else:
+                self.show_homeassistant_step()
             return
 
         if self.step == 2:
+            if not self._read_homeassistant_values():
+                return
+            if self.ha_auto or self.ha_manual_verified:
+                self.show_mqtt_step()
+            else:
+                self.start_manual_homeassistant_verification()
+            return
+
+        if self.step == 3:
             if not self._read_mqtt_values():
                 return
 
@@ -477,7 +794,7 @@ class SettingsScreen(ModalScreen[Path | None]):
                     password=self.mqtt_password,
                 )
             except RuntimeError as exc:
-                self.query_one("#settings-error", Static).update(str(exc))
+                self._show_error(str(exc))
                 return
 
             self.show_confirmation_step()
@@ -490,6 +807,10 @@ class SettingsScreen(ModalScreen[Path | None]):
             return
 
         if self.step == 3:
+            self.show_homeassistant_step()
+            return
+
+        if self.step == 4:
             self.show_mqtt_step()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -517,8 +838,51 @@ class SettingsScreen(ModalScreen[Path | None]):
             self._use_directory()
             return
 
+        if button_id == "settings-ha-back":
+            self.previous_step()
+            return
+
+        if button_id == "settings-ha-auto":
+            self._capture_manual_homeassistant_values()
+            self.ha_auto = True
+            self.start_homeassistant_discovery()
+            return
+
+        if button_id == "settings-ha-manual":
+            if not self.ha_manual_host and self.ha_discovery is not None:
+                self.ha_manual_host = (
+                    self.ha_verified_address or self.ha_discovery.preferred_address
+                )
+                self.ha_manual_port = str(self.ha_discovery.port)
+
+            self.ha_auto = False
+            self.ha_manual_verified = False
+            self.show_homeassistant_step()
+            return
+
+        if button_id == "settings-ha-retry":
+            self.start_homeassistant_discovery()
+            return
+
+        if button_id == "settings-ha-retry-manual":
+            self.start_manual_homeassistant_verification()
+            return
+
+        if button_id == "settings-ha-next":
+            if not self._read_homeassistant_values():
+                return
+            if self.ha_auto or self.ha_manual_verified:
+                self.show_mqtt_step()
+            else:
+                self.start_manual_homeassistant_verification()
+            return
+
         if button_id == "settings-mqtt-back":
             self.previous_step()
+            return
+
+        if button_id == "settings-mqtt-test":
+            self.test_zigbee2mqtt()
             return
 
         if button_id == "settings-mqtt-next":
@@ -612,6 +976,11 @@ class SettingsScreen(ModalScreen[Path | None]):
         configuration = Configuration(
             backend=old_configuration.backend,
             mqtt=mqtt,
+            homeassistant=HomeAssistantConfiguration(
+                auto=self.ha_auto,
+                host=self.ha_manual_host,
+                port=int(self.ha_manual_port),
+            ),
         )
 
         ConfigurationLoader.save(
@@ -798,7 +1167,25 @@ class SettingsScreen(ModalScreen[Path | None]):
             )
             return
 
+        error.remove_class("settings-success")
+        error.add_class("settings-error")
         error.update(message)
+
+    def _show_success(self, message: str) -> None:
+        """Display a successful operation in Settings."""
+
+        try:
+            status = self.query_one(
+                "#settings-error",
+                Static,
+            )
+        except NoMatches:
+            self.notify(message)
+            return
+
+        status.remove_class("settings-error")
+        status.add_class("settings-success")
+        status.update(message)
 
     def action_cancel(self) -> None:
         """Cancel Settings without changing anything."""

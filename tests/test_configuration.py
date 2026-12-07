@@ -19,7 +19,5 @@ def test_configuration_defaults_are_applied() -> None:
 
     assert config.mqtt.host == "192.168.1.24"
     assert config.mqtt.port == 1883
-    assert config.mqtt.username is None
-    assert config.mqtt.password is None
 
     assert config.timeout == 45.0

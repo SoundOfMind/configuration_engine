@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,6 +77,56 @@ def test_mqtt_connection(
         raise RuntimeError(
             f"Unable to connect to the MQTT broker at {host}:{port}. Check the MQTT settings."
         ) from exc
+    finally:
+        if client.is_connected:
+            client.disconnect()
+
+
+def test_zigbee2mqtt_connection(
+    host: str,
+    port: int,
+    username: str,
+    password: str,
+    timeout: float = 5.0,
+) -> None:
+    """Test whether Zigbee2MQTT is responding through the MQTT broker."""
+
+    client = Zigbee2MqttClient(
+        host=host,
+        port=port,
+        username=username,
+        password=password,
+    )
+
+    try:
+        client.connect()
+
+        try:
+            payload = client.wait_for_message(
+                "zigbee2mqtt/bridge/state",
+                timeout=timeout,
+            )
+        except TimeoutError as exc:
+            raise RuntimeError(
+                "Connected to the MQTT broker, but Zigbee2MQTT did not respond."
+            ) from exc
+
+        try:
+            response = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Zigbee2MQTT returned an invalid bridge status response.") from exc
+
+        if not isinstance(response, dict) or response.get("state") != "online":
+            raise RuntimeError("Zigbee2MQTT responded, but its bridge status is not online.")
+
+    except ConnectionError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+    except (OSError, TimeoutError) as exc:
+        raise RuntimeError(
+            f"Unable to connect to the MQTT broker at {host}:{port}. Check the MQTT settings."
+        ) from exc
+
     finally:
         if client.is_connected:
             client.disconnect()

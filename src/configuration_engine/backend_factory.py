@@ -9,12 +9,15 @@ from configuration_engine.adapters.zigbee2mqtt.zigbee2mqtt_backend import (
 from configuration_engine.backend import Backend
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_loader import ConfigurationLoader
+from configuration_engine.credentials import MqttCredentials
 from configuration_engine.mqtt import Zigbee2MqttClient
 
 
 def create_backend(
     configuration: Configuration,
     configuration_path: Path | None = None,
+    *,
+    credentials: MqttCredentials | None = None,
 ) -> Backend:
     """Create the configured backend."""
 
@@ -26,8 +29,8 @@ def create_backend(
     client = Zigbee2MqttClient(
         host=configuration.mqtt.host,
         port=configuration.mqtt.port,
-        username=configuration.mqtt.username,
-        password=configuration.mqtt.password,
+        username=credentials.username if credentials is not None else None,
+        password=credentials.password if credentials is not None else None,
     )
 
     try:

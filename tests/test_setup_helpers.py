@@ -1,5 +1,6 @@
 import pytest
 
+from configuration_engine import setup_helpers
 from configuration_engine.setup_helpers import validate_mqtt_settings
 
 
@@ -91,3 +92,194 @@ def test_write_location_pointer_removes_pointer_for_default_directory(
     setup_helpers.write_location_pointer(default_directory)
 
     assert not pointer.exists()
+
+
+def test_zigbee2mqtt_connection_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        is_connected = True
+
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def connect(self) -> None:
+            pass
+
+        def wait_for_message(
+            self,
+            topic: str,
+            timeout: float,
+        ) -> bytes:
+            assert topic == "zigbee2mqtt/bridge/state"
+            assert timeout == 5.0
+            return b'{"state":"online"}'
+
+        def disconnect(self) -> None:
+            self.is_connected = False
+
+    monkeypatch.setattr(
+        setup_helpers,
+        "Zigbee2MqttClient",
+        FakeClient,
+    )
+
+    setup_helpers.test_zigbee2mqtt_connection(
+        "localhost",
+        1883,
+        "user",
+        "password",
+    )
+
+
+def test_zigbee2mqtt_connection_rejects_offline_bridge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        is_connected = True
+
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def connect(self) -> None:
+            pass
+
+        def wait_for_message(
+            self,
+            topic: str,
+            timeout: float,
+        ) -> bytes:
+            return b'{"state":"offline"}'
+
+        def disconnect(self) -> None:
+            self.is_connected = False
+
+    monkeypatch.setattr(
+        setup_helpers,
+        "Zigbee2MqttClient",
+        FakeClient,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="bridge status is not online",
+    ):
+        setup_helpers.test_zigbee2mqtt_connection(
+            "localhost",
+            1883,
+            "user",
+            "password",
+        )
+
+
+def test_zigbee2mqtt_connection_times_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        is_connected = True
+
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def connect(self) -> None:
+            pass
+
+        def wait_for_message(
+            self,
+            topic: str,
+            timeout: float,
+        ) -> bytes:
+            raise TimeoutError
+
+        def disconnect(self) -> None:
+            self.is_connected = False
+
+    monkeypatch.setattr(
+        setup_helpers,
+        "Zigbee2MqttClient",
+        FakeClient,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Zigbee2MQTT did not respond",
+    ):
+        setup_helpers.test_zigbee2mqtt_connection(
+            "localhost",
+            1883,
+            "user",
+            "password",
+        )
+
+
+def test_zigbee2mqtt_connection_rejects_malformed_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        is_connected = True
+
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def connect(self) -> None:
+            pass
+
+        def wait_for_message(
+            self,
+            topic: str,
+            timeout: float,
+        ) -> bytes:
+            return b"not valid json"
+
+        def disconnect(self) -> None:
+            self.is_connected = False
+
+    monkeypatch.setattr(
+        setup_helpers,
+        "Zigbee2MqttClient",
+        FakeClient,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="invalid bridge status response",
+    ):
+        setup_helpers.test_zigbee2mqtt_connection(
+            "localhost",
+            1883,
+            "user",
+            "password",
+        )
+
+
+def test_zigbee2mqtt_connection_rejects_broker_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        is_connected = False
+
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def connect(self) -> None:
+            raise OSError("Connection refused")
+
+        def disconnect(self) -> None:
+            self.is_connected = False
+
+    monkeypatch.setattr(
+        setup_helpers,
+        "Zigbee2MqttClient",
+        FakeClient,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Unable to connect to the MQTT broker",
+    ):
+        setup_helpers.test_zigbee2mqtt_connection(
+            "localhost",
+            1883,
+            "user",
+            "password",
+        )

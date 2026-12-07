@@ -30,6 +30,8 @@ class Zigbee2MqttClient:
         self._port = port
 
         self._connected = threading.Event()
+        self._connection_attempt = threading.Event()
+        self._connection_error: str | None = None
 
         self._handlers: dict[str, Callable[[bytes], None]] = {}
 
@@ -40,6 +42,9 @@ class Zigbee2MqttClient:
     def connect(self, timeout: float = 5.0) -> None:
         """Connect to the MQTT broker."""
 
+        self._connection_attempt.clear()
+        self._connection_error = None
+
         try:
             self._client.connect(
                 self._host,
@@ -47,9 +52,12 @@ class Zigbee2MqttClient:
             )
             self._client.loop_start()
 
-            if not self._connected.wait(timeout):
-                self._client.loop_stop()
+            if not self._connection_attempt.wait(timeout):
                 raise TimeoutError(f"MQTT connection timed out after {timeout} seconds.")
+
+            if self._connection_error is not None:
+                raise ConnectionError(f"MQTT broker rejected connection: {self._connection_error}")
+
         except Exception:
             self._client.loop_stop()
             raise
@@ -150,6 +158,10 @@ class Zigbee2MqttClient:
 
         if reason_code == 0:
             self._connected.set()
+        else:
+            self._connection_error = str(reason_code)
+
+        self._connection_attempt.set()
 
     def _on_disconnect(
         self,

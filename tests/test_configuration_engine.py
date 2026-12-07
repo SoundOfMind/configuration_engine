@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from pathlib import Path
+
+import configuration_engine.configuration_engine as engine_module
+from configuration_engine.credentials import MqttCredentials
 from configuration_engine.backend_configuration import BackendConfiguration
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_engine import ConfigurationEngine
@@ -182,3 +186,63 @@ def test_devices_refreshes_cached_inventory() -> None:
     assert [device.friendly_name for device in first] == ["Theater Front"]
     assert [device.friendly_name for device in second] == ["Theater Back"]
     assert backend.device_calls == 2
+
+
+def test_from_file_loads_credentials_separately(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configuration_path = tmp_path / "config.yaml"
+    configuration_path.touch()
+
+    credentials_path = tmp_path / "credentials.yaml"
+    credentials_path.touch()
+
+    configuration = Configuration(
+        backend=BackendConfiguration(name="zigbee2mqtt"),
+        mqtt=MqttConfiguration(host="192.168.1.24"),
+    )
+    credentials = MqttCredentials(
+        username="mqtt_user",
+        password="mqtt_password",
+    )
+    backend = FakeBackend([[]])
+    received: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        engine_module.ConfigurationLoader,
+        "load",
+        lambda path: configuration,
+    )
+    monkeypatch.setattr(
+        engine_module,
+        "credentials_file",
+        lambda directory: credentials_path,
+    )
+    monkeypatch.setattr(
+        engine_module.CredentialsLoader,
+        "load",
+        lambda path: credentials,
+    )
+
+    def fake_create_backend(
+        config: Configuration,
+        configuration_path: Path | None = None,
+        *,
+        credentials: MqttCredentials | None = None,
+    ) -> FakeBackend:
+        received["configuration"] = config
+        received["configuration_path"] = configuration_path
+        received["credentials"] = credentials
+        return backend
+
+    monkeypatch.setattr(engine_module, "create_backend", fake_create_backend)
+
+    engine = ConfigurationEngine.from_file(configuration_path)
+
+    assert engine is not None
+    assert received["configuration"] is configuration
+    assert received["configuration_path"] == configuration_path
+    assert received["credentials"] == credentials
+    assert configuration.mqtt.host == "192.168.1.24"
+

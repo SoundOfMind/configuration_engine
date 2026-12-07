@@ -9,5 +9,3 @@ class MqttConfiguration:
 
     host: str
     port: int = 1883
-    username: str | None = None
-    password: str | None = None
