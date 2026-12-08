@@ -25,6 +25,7 @@ from textual.widgets import (
     Static,
 )
 
+from configuration_engine.app_logging import configure_logging
 from configuration_engine.configuration_engine import ConfigurationEngine
 from configuration_engine.configuration_loader import ConfigurationLoader
 from configuration_engine.configuration_paths import (
@@ -2142,6 +2143,14 @@ class ConfigurationApp(App[None]):
             return
 
         try:
+            configure_logging(default_configuration_directory())
+        except OSError as exc:
+            self.notify(
+                f"File logging is unavailable: {exc}",
+                severity="warning",
+            )
+
+        try:
             self.configuration_directory = active_configuration_directory()
         except (OSError, TypeError, ValueError) as exc:
             self.hide_navigation_chrome()
@@ -2151,6 +2160,14 @@ class ConfigurationApp(App[None]):
             )
 
             return
+
+        try:
+            configure_logging(self.configuration_directory)
+        except OSError as exc:
+            self.notify(
+                f"File logging is unavailable: {exc}",
+                severity="warning",
+            )
 
         try:
             ConfigurationLoader.ensure_read_only(configuration_file(self.configuration_directory))
@@ -2185,6 +2202,15 @@ class ConfigurationApp(App[None]):
             return
 
         self.configuration_directory = configuration_directory
+
+        try:
+            configure_logging(self.configuration_directory)
+        except OSError as exc:
+            self.notify(
+                f"File logging is unavailable: {exc}",
+                severity="warning",
+            )
+
         self.show_navigation_chrome()
         self.load_devices()
 

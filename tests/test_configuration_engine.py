@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import pytest
-
 from pathlib import Path
 
+import pytest
+
 import configuration_engine.configuration_engine as engine_module
-from configuration_engine.credentials import MqttCredentials
 from configuration_engine.backend_configuration import BackendConfiguration
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_engine import ConfigurationEngine
+from configuration_engine.credentials import MqttCredentials
 from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
 from configuration_engine.device_summary import DeviceSummary
@@ -245,4 +245,3 @@ def test_from_file_loads_credentials_separately(
     assert received["configuration_path"] == configuration_path
     assert received["credentials"] == credentials
     assert configuration.mqtt.host == "192.168.1.24"
-

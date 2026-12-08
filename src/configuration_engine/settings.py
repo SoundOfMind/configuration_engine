@@ -17,6 +17,7 @@ from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Button, Input, Label, Static
 
+from configuration_engine.app_logging import close_logging, configure_logging
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_loader import ConfigurationLoader
 from configuration_engine.configuration_paths import (
@@ -38,6 +39,64 @@ from configuration_engine.setup_helpers import (
     validate_mqtt_settings,
     write_location_pointer,
 )
+
+
+class DirectoryCleanupWarning(ModalScreen[None]):
+    """Explain that settings were saved but the old directory remains."""
+
+    DEFAULT_CSS = """
+    DirectoryCleanupWarning {
+        align: center middle;
+    }
+
+    #cleanup-warning-box {
+        width: 76;
+        max-width: 90%;
+        height: auto;
+        max-height: 80%;
+        padding: 2 4;
+        border: round $warning;
+        background: $surface;
+    }
+
+    #cleanup-warning-title {
+        text-style: bold;
+        color: $warning;
+        margin-bottom: 1;
+    }
+
+    #cleanup-warning-message {
+        margin-bottom: 2;
+    }
+
+    #cleanup-warning-buttons {
+        width: 100%;
+        height: 3;
+        align-horizontal: right;
+    }
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="cleanup-warning-box"):
+            yield Static(
+                "Configuration saved — cleanup warning",
+                id="cleanup-warning-title",
+            )
+            yield Static(
+                self.message,
+                id="cleanup-warning-message",
+                markup=False,
+            )
+            with Horizontal(id="cleanup-warning-buttons"):
+                yield Button("Continue", id="cleanup-warning-continue", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cleanup-warning-continue":
+            self.dismiss()
 
 
 class SettingsScreen(ModalScreen[Path | None]):
@@ -220,10 +279,12 @@ class SettingsScreen(ModalScreen[Path | None]):
             ],
         )
 
-        self.query_one(
-            "#settings-directory-next",
-            Button,
-        ).focus()
+        self.call_after_refresh(
+            lambda: self.query_one(
+                "#settings-directory-next",
+                Button,
+            ).focus()
+        )
 
     def change_directory(self) -> None:
         """Display the directory editor."""
@@ -908,7 +969,8 @@ class SettingsScreen(ModalScreen[Path | None]):
         entries = list(directory.iterdir())
 
         if entries:
-            raise OSError(f"Old configuration directory is not empty: {directory}")
+            remaining = ", ".join(entry.name for entry in entries)
+            raise OSError(f"The directory is not empty. Remaining items: {remaining}")
 
         directory.rmdir()
 
@@ -918,11 +980,24 @@ class SettingsScreen(ModalScreen[Path | None]):
         source = self.original_configuration_directory.resolve()
         destination = self.configuration_directory.resolve()
         moved = source != destination
+        configuration_moved = False
+
+        if moved:
+            close_logging()
 
         try:
             if moved:
                 self._validate_move_destination(source, destination)
                 self._move_configuration(source, destination)
+                configuration_moved = True
+
+                try:
+                    configure_logging(destination)
+                except OSError as exc:
+                    self.notify(
+                        f"File logging is unavailable: {exc}",
+                        severity="warning",
+                    )
 
             self._save_configuration(destination)
             write_location_pointer(destination)
@@ -933,30 +1008,64 @@ class SettingsScreen(ModalScreen[Path | None]):
             ValueError,
             yaml.YAMLError,
         ) as exc:
-            if moved:
+            if configuration_moved:
+                close_logging()
+
                 try:
                     self._move_configuration(destination, source)
                 except OSError as rollback_exc:
+                    try:
+                        configure_logging(source)
+                    except OSError as logging_exc:
+                        self.notify(
+                            f"File logging is unavailable: {logging_exc}",
+                            severity="warning",
+                        )
+
                     self.notify(
                         f"Unable to save settings: {exc}. Rollback also failed: {rollback_exc}",
                         severity="error",
                     )
                     return
 
+            try:
+                configure_logging(source)
+            except OSError as logging_exc:
+                self.notify(
+                    f"File logging is unavailable: {logging_exc}",
+                    severity="warning",
+                )
+
             self._show_error(f"Unable to save settings: {exc}")
             return
+
+        cleanup_warning = None
 
         if moved:
             try:
                 self._remove_old_configuration_directory(source)
             except OSError as exc:
-                self.notify(
-                    f"Settings saved, but the old configuration directory "
-                    f"could not be removed: {exc}",
-                    severity="warning",
+                cleanup_warning = (
+                    "Your settings were saved successfully, and the new "
+                    "configuration directory is active.\n\n"
+                    f"However, the old directory could not be removed:\n"
+                    f"{source}\n\n"
+                    f"Reason: {exc}\n\n"
+                    "Close any applications using the old directory. "
+                    "You can remove it manually after checking its contents."
                 )
 
-        self.dismiss(destination)
+        if cleanup_warning:
+
+            def dismiss_settings(_: None) -> None:
+                self.dismiss(destination)
+
+            self.app.push_screen(
+                DirectoryCleanupWarning(cleanup_warning),
+                callback=dismiss_settings,
+            )
+        else:
+            self.dismiss(destination)
 
     def _save_configuration(self, directory: Path) -> None:
         """Save MQTT configuration and credentials."""
@@ -1060,6 +1169,7 @@ class SettingsScreen(ModalScreen[Path | None]):
             "credentials.yaml.lock",
             "credentials.yaml.bak",
             "profiles",
+            "logs",
         )
 
         moved: list[tuple[Path, Path]] = []

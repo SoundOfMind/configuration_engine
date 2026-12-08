@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
@@ -58,74 +59,108 @@ def test_escape_requests_abandonment_without_cancelling_the_task() -> None:
     asyncio.run(_test_escape_requests_abandonment_without_cancelling_the_task())
 
 
-async def _test_exit_confirmation_defaults_to_staying() -> None:
+async def _test_exit_confirmation_defaults_to_staying(
+    configuration_directory: Path,
+) -> None:
+    configuration_file = configuration_directory / "config.yaml"
+    configuration_file.touch()
+
     app = ConfigurationApp()
 
-    async with app.run_test() as pilot:
-        with patch.object(app, "load_devices"):
-            await pilot.press("enter")
-            await pilot.pause()
-
-        await pilot.press("escape")
-        await pilot.pause()
-
-        assert isinstance(app.screen, ExitConfirmationScreen)
-        assert app.screen.query_one("#stay", Button).has_focus
-
-        await pilot.press("enter")
-        await pilot.pause()
-
-        assert app.is_running
-        assert not isinstance(app.screen, ExitConfirmationScreen)
-
-
-def test_exit_confirmation_defaults_to_staying() -> None:
-    asyncio.run(_test_exit_confirmation_defaults_to_staying())
-
-
-async def _test_escape_on_confirmation_cancels_exit() -> None:
-    app = ConfigurationApp()
-
-    async with app.run_test() as pilot:
-        with patch.object(app, "load_devices"):
-            await pilot.press("enter")
-            await pilot.pause()
-
-        with patch.object(app, "exit") as exit_application:
+    with (
+        patch(
+            "configuration_engine.tui.active_configuration_directory",
+            return_value=configuration_directory,
+        ),
+        patch(
+            "configuration_engine.tui.application_lock_file",
+            return_value=configuration_directory / "application.lock",
+        ),
+        patch.object(ConfigurationApp, "load_devices"),
+    ):
+        async with app.run_test() as pilot:
             await pilot.press("escape")
             await pilot.pause()
+
             assert isinstance(app.screen, ExitConfirmationScreen)
+            assert app.screen.query_one("#stay", Button).has_focus
 
-            await pilot.press("escape")
+            await pilot.press("enter")
             await pilot.pause()
 
             assert app.is_running
             assert not isinstance(app.screen, ExitConfirmationScreen)
-            exit_application.assert_not_called()
 
 
-def test_escape_on_confirmation_cancels_exit() -> None:
-    asyncio.run(_test_escape_on_confirmation_cancels_exit())
+def test_exit_confirmation_defaults_to_staying(tmp_path: Path) -> None:
+    asyncio.run(_test_exit_confirmation_defaults_to_staying(tmp_path))
 
 
-async def _test_exit_requires_explicit_confirmation() -> None:
+async def _test_escape_on_confirmation_cancels_exit(
+    configuration_directory: Path,
+) -> None:
+    (configuration_directory / "config.yaml").touch()
     app = ConfigurationApp()
 
-    async with app.run_test() as pilot:
-        with patch.object(app, "load_devices"):
-            await pilot.press("enter")
-            await pilot.pause()
+    with (
+        patch(
+            "configuration_engine.tui.active_configuration_directory",
+            return_value=configuration_directory,
+        ),
+        patch(
+            "configuration_engine.tui.application_lock_file",
+            return_value=configuration_directory / "application.lock",
+        ),
+        patch.object(ConfigurationApp, "load_devices"),
+    ):
+        async with app.run_test() as pilot:
+            with patch.object(app, "exit") as exit_application:
+                await pilot.press("escape")
+                await pilot.pause()
 
-        with patch.object(app, "exit") as exit_application:
-            await pilot.press("escape")
-            await pilot.pause()
+                assert isinstance(app.screen, ExitConfirmationScreen)
 
-            assert isinstance(app.screen, ExitConfirmationScreen)
-            await pilot.click("#exit")
-            await pilot.pause()
+                await pilot.press("escape")
+                await pilot.pause()
 
-            exit_application.assert_called_once()
+                assert app.is_running
+                assert not isinstance(app.screen, ExitConfirmationScreen)
+                exit_application.assert_not_called()
 
 
-def test_exit_requires_explicit_confirmation() -> None:
-    asyncio.run(_test_exit_requires_explicit_confirmation())
+def test_escape_on_confirmation_cancels_exit(tmp_path: Path) -> None:
+    asyncio.run(_test_escape_on_confirmation_cancels_exit(tmp_path))
+
+
+async def _test_exit_requires_explicit_confirmation(
+    configuration_directory: Path,
+) -> None:
+    (configuration_directory / "config.yaml").touch()
+    app = ConfigurationApp()
+
+    with (
+        patch(
+            "configuration_engine.tui.active_configuration_directory",
+            return_value=configuration_directory,
+        ),
+        patch(
+            "configuration_engine.tui.application_lock_file",
+            return_value=configuration_directory / "application.lock",
+        ),
+        patch.object(ConfigurationApp, "load_devices"),
+    ):
+        async with app.run_test() as pilot:
+            with patch.object(app, "exit") as exit_application:
+                await pilot.press("escape")
+                await pilot.pause()
+
+                assert isinstance(app.screen, ExitConfirmationScreen)
+
+                await pilot.click("#exit")
+                await pilot.pause()
+
+                exit_application.assert_called_once()
+
+
+def test_exit_requires_explicit_confirmation(tmp_path: Path) -> None:
+    asyncio.run(_test_exit_requires_explicit_confirmation(tmp_path))
