@@ -7,7 +7,6 @@ from textual.widgets import Button
 
 from configuration_engine.tui import (
     Command,
-    CommandDispatcherDirection,
     CommandProgress,
     ConfigurationApp,
     ExitConfirmationScreen,
@@ -37,7 +36,7 @@ async def _test_escape_requests_abandonment_without_cancelling_the_task() -> Non
         assert await asyncio.to_thread(worker_started.wait, 2)
 
         with patch.object(app, "_return_to_command_list") as return_to_command_list:
-            await app._command_dispatcher(CommandDispatcherDirection.BACK)
+            await app._command_dispatcher_backward()
 
             assert app.operation_abandoned
             assert app.command_progress == CommandProgress.WAITING_FOR_READ_WRITE_FINAL
@@ -46,7 +45,7 @@ async def _test_escape_requests_abandonment_without_cancelling_the_task() -> Non
             return_to_command_list.assert_not_called()
 
             # Repeated Esc does not cancel the task or return before it finishes.
-            await app._command_dispatcher(CommandDispatcherDirection.BACK)
+            await app._command_dispatcher_backward()
             assert not operation_task.cancelled()
             return_to_command_list.assert_not_called()
 

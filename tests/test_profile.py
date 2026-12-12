@@ -85,3 +85,24 @@ def test_compare_all_profile_properties() -> None:
     assert difference.differences[1].property_name == "second_only"
     assert difference.differences[1].current_value is None
     assert difference.differences[1].desired_value == 30
+
+
+def test_profile_defaults_to_not_partial() -> None:
+    profile = Profile(
+        vendor="Inovelli",
+        model="VZM31-SN",
+        values={"minimumLevel": 40},
+    )
+
+    assert profile.partial_profile == 0
+
+
+def test_profile_can_be_marked_partial() -> None:
+    profile = Profile(
+        vendor="Inovelli",
+        model="VZM31-SN",
+        values={"minimumLevel": 40},
+        partial_profile=1,
+    )
+
+    assert profile.partial_profile == 1

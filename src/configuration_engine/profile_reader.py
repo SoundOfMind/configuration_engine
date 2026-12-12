@@ -22,4 +22,5 @@ class ProfileReader:
             model=document.get("model"),
             values=document["values"],
             version=document.get("version", 0),
+            partial_profile=document.get("partial_profile", 0),
         )

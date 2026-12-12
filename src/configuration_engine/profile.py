@@ -18,6 +18,7 @@ class Profile:
     model: str | None
     values: dict[str, Any]
     version: int = 1
+    partial_profile: int = 0
 
     @classmethod
     def from_snapshot(
@@ -26,6 +27,7 @@ class Profile:
         vendor: str | None = None,
         model: str | None = None,
         version: int = 1,
+        partial_profile: int = 0,
     ) -> Profile:
         """Create a profile from a device snapshot."""
 
@@ -35,6 +37,8 @@ class Profile:
             vendor=vendor,
             model=snapshot.model if model is None else model,
             values=values,
+            version=version,
+            partial_profile=partial_profile,
         )
 
     def compare(

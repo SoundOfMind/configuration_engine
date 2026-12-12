@@ -38,4 +38,5 @@ class ProfileFilter:
             model=profile.model,
             values=values,
             version=profile.version,
+            partial_profile=profile.partial_profile,
         )

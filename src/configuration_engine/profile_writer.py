@@ -20,6 +20,7 @@ class ProfileWriter:
             "vendor": profile.vendor,
             "model": profile.model,
             "values": profile.values,
+            "partial_profile": profile.partial_profile,
         }
 
         with Path(path).open(

@@ -28,3 +28,27 @@ def test_filter_preserves_profile_version() -> None:
     assert filtered.vendor == profile.vendor
     assert filtered.model == profile.model
     assert filtered.values == {}
+
+
+def test_filter_preserves_partial_profile_flag() -> None:
+    profile = Profile(
+        vendor="Inovelli",
+        model="VZM31-SN",
+        values={"minimumLevel": 40},
+        version=2,
+        partial_profile=1,
+    )
+
+    definition = DeviceDefinition(
+        description="Test device",
+        vendor="Inovelli",
+        model="VZM31-SN",
+        version="1",
+        supports_ota=False,
+        properties=[],
+    )
+
+    filtered = ProfileFilter().filter(profile, definition)
+
+    assert filtered.partial_profile == 1
+    assert filtered.version == 2
