@@ -379,11 +379,19 @@ class ConfigurationApp(App[None]):
         self.query_one("#devices-instruction").display = True
         self.query_one("#instruction").display = True
 
+    # if PROFILES_COMPARE
+    #   device is first profile name
+    #   profile is second profile name
+
+    # if PROFILE_CREATE_PARTIAL
+    #   device is source profile name
+    #   profile is partial profile name
+
     def update_command_title(
         self,
         command_name: str = "",
-        device: str = "",  # if PROFILES_COMPARE, first profile name
-        profile: str = "",  # if PROFILES_COMPARE, second profile name
+        device: str = "",
+        profile: str = "",
     ) -> None:
         """Update the command and context displayed at the top of the pane."""
 
@@ -395,14 +403,25 @@ class ConfigurationApp(App[None]):
         lines = [f"Command: [cyan]{command_name.replace('_', ' ').title()}[/cyan]"]
         if device:
             if not profile:
-                if command_name == Command.PROFILES_COMPARE.name:
-                    lines.append(f"Profile: [cyan]{device}[/cyan]")
-                else:
-                    lines.append(f"Device: [cyan]{device}[/cyan]")
+                match command_name:
+                    case Command.PROFILES_COMPARE.name:
+                        lines.append(f"Profile: [cyan]{device}[/cyan]")
+
+                    case Command.PROFILE_CREATE_PARTIAL.name:
+                        lines.append(f"Source Profile: [cyan]{device}[/cyan]")
+
+                    case _:
+                        lines.append(f"Device: [cyan]{device}[/cyan]")
+
             else:
                 match command_name:
                     case Command.PROFILES_COMPARE.name:
                         lines.append(f"Profiles: [cyan]{device}[/cyan] vs [cyan]{profile}[/cyan]")
+
+                    case Command.PROFILE_CREATE_PARTIAL.name:
+                        lines.append(
+                            f"Source Profile: [cyan]{device}[/cyan] Partial Profile: [cyan]{profile}[/cyan]"
+                        )
 
                     case Command.DEVICE_CAPTURE.name:
                         lines.append(
@@ -632,8 +651,8 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.INACTIVE:
                         # _command_dispatcher_initialize(); _command_dispatcher_backward()
                         self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                        command_list.display = False
                         command_title.display = True
+                        command_list.display = False
                         self.update_command_title(self.active_command.name)
                         self.query_one("#selection-view").display = True
                         self.query_one("#compare-view").display = False
@@ -684,7 +703,10 @@ class ConfigurationApp(App[None]):
                         self.query_one("#selection-view").display = True
                         self.query_one("#detail-view").display = False
                         self.query_one("#partial-profile-selection", VerticalScroll).display = False
-                        self.query_one("#profile-name-input", Input).display = False
+                        profile_name_input = self.query_one("#profile-name-input", Input)
+                        profile_name_input.display = False
+                        profile_name_input.value = ""
+                        self.partial_profile_new_profile = ""
                         if self.profiles_available:
                             self.selection_list_mode = SelectionListMode.PROFILE_BROWSER
                             self.update_instruction("Select the source profile.")
@@ -701,6 +723,10 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.WAITING_FOR_USER_1:
                         # on_list_view_selected()  case "selection-list"
                         self._command_progress = CommandProgress.WAITING_FOR_USER_2
+                        self.update_command_title(
+                            self.active_command.name,
+                            self.profile_list_selected_profile,
+                        )
 
                         if not await self.show_partial_profile_properties():
                             self._command_progress = CommandProgress.WAITING_FOR_USER_FINAL_ESC
@@ -717,13 +743,19 @@ class ConfigurationApp(App[None]):
                         profile_name_input.placeholder = "New partial profile name"
                         profile_name_input.value = ""
                         profile_name_input.display = True
-
                         self.update_instruction(
                             "Enter the new partial profile name, then press Enter."
                         )
+
                         self.call_after_refresh(profile_name_input.focus)
 
                     case CommandProgress.WAITING_FOR_USER_3:
+                        self.update_command_title(
+                            self.active_command.name,
+                            self.profile_list_selected_profile,
+                            self.partial_profile_new_profile
+                        )
+
                         await self.save_partial_profile()
 
             case Command.DEVICE_INFO | Command.DEVICE_SNAPSHOT | Command.DEVICE_ANALYZE:
@@ -731,8 +763,8 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.INACTIVE:
                         # _command_dispatcher_initialize(); _command_dispatcher_backward()
                         self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                        command_list.display = False
                         command_title.display = True
+                        command_list.display = False
                         self.update_command_title(self.active_command.name)
                         self.query_one("#selection-view").display = True
                         self.query_one("#detail-view").display = False
@@ -785,8 +817,8 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.INACTIVE:
                         # _command_dispatcher_initialize(); _command_dispatcher_backward()
                         self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                        command_list.display = False
                         command_title.display = True
+                        command_list.display = False
                         self.update_command_title(self.active_command.name)
                         self.query_one("#selection-view").display = True
                         profile_name_input = self.query_one("#profile-name-input", Input)
@@ -848,8 +880,8 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.INACTIVE:
                         # _command_dispatcher_initialize(); _command_dispatcher_backward()
                         self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                        command_list.display = False
                         command_title.display = True
+                        command_list.display = False
                         self.update_command_title(self.active_command.name)
                         self.query_one("#selection-view").display = True
                         self.query_one("#compare-view").display = False
@@ -925,8 +957,8 @@ class ConfigurationApp(App[None]):
                     case CommandProgress.INACTIVE:
                         # _command_dispatcher_initialize(); _command_dispatcher_backward()
                         self._command_progress = CommandProgress.WAITING_FOR_USER_1
-                        command_list.display = False
                         command_title.display = True
+                        command_list.display = False
                         self.update_command_title(self.active_command.name)
                         self.query_one("#selection-view").display = True
                         self.query_one("#compare-view").display = False
@@ -1537,6 +1569,17 @@ class ConfigurationApp(App[None]):
         for checkbox in checkboxes:
             checkbox.value = self.partial_profile_selected_all
 
+    def partial_profile_has_checks(self) -> bool:
+        """Test if any partial profile check boxes are selected."""
+
+        selection = self.query_one("#partial-profile-selection", VerticalScroll)
+        checkboxes = selection.query(ProfileCheckbox)
+        for checkbox in checkboxes:
+            if checkbox.value:
+                return True
+
+        return False
+
     async def save_partial_profile(self) -> None:
         """Save the selected properties as a new partial profile."""
 
@@ -1544,7 +1587,7 @@ class ConfigurationApp(App[None]):
             repository = self.profile_repository()
             source_profile = repository.read(self.profile_list_selected_profile)
 
-            if self.partial_profile_new_profile == self.profile_list_selected_profile:
+            if self.partial_profile_new_profile.lower() == self.profile_list_selected_profile.lower():
                 raise ValueError("A partial profile cannot overwrite its source profile.")
 
             selection = self.query_one("#partial-profile-selection", VerticalScroll)
@@ -1558,15 +1601,6 @@ class ConfigurationApp(App[None]):
             ):
                 if checkbox.value:
                     selected_values[property_name] = source_profile.values[property_name]
-
-            if not selected_values:
-                self.update_instruction(
-                    "Select at least one property before saving.",
-                    error=True,
-                )
-
-                self._command_dispatcher_progress(CommandProgress.WAITING_FOR_USER_2)
-                return
 
             partial_profile = Profile(
                 vendor=source_profile.vendor,
@@ -1781,6 +1815,7 @@ class ConfigurationApp(App[None]):
 
         if event.key == "escape":
             event.prevent_default()
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             await self._command_dispatcher_backward()
             return
 
@@ -1795,22 +1830,24 @@ class ConfigurationApp(App[None]):
             repository.validate_profile_name(profile_name)
         except ValueError as exc:
             event.prevent_default()
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             self.update_instruction(
                 f"Invalid profile name: {exc}",
                 error=True,
             )
             return
 
-        if profile_name == self.profile_list_selected_profile:
+        if profile_name.lower() == self.profile_list_selected_profile.lower():
             event.prevent_default()
             self.update_instruction(
-                "The new profile name must differ from the source profile name.",
+                "A partial profile cannot overwrite its source profile.",
                 error=True,
             )
             return
 
         if repository.exists(profile_name):
-            if self.partial_profile_new_profile == profile_name:
+            if self.partial_profile_new_profile == profile_name:  # overwrite existing profile
+                self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
                 await self._command_dispatcher_forward()
             else:
                 self.partial_profile_new_profile = profile_name
@@ -1821,6 +1858,7 @@ class ConfigurationApp(App[None]):
                 )
         else:
             self.partial_profile_new_profile = profile_name
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             await self._command_dispatcher_forward()
 
         event.prevent_default()
@@ -2428,17 +2466,18 @@ class ConfigurationApp(App[None]):
         """Handle keyboard input for command selection and command actions."""
 
         # Give an active text field first chance to receive ordinary keystrokes.
-        if self.profile_name_input_mode == ProfileNameInputMode.RENAME:
-            await self.profile_renaming_2(event)
-            return
+        match self.profile_name_input_mode:
+            case ProfileNameInputMode.RENAME:
+                await self.profile_renaming_2(event)
+                return
 
-        if self.profile_name_input_mode == ProfileNameInputMode.PARTIAL_PROFILE:
-            await self.partial_profile_naming(event)
-            return
+            case ProfileNameInputMode.PARTIAL_PROFILE:
+                await self.partial_profile_naming(event)
+                return
 
-        if self.profile_name_input_mode == ProfileNameInputMode.CAPTURE:
-            await self.capture_profile_naming(event)
-            return
+            case ProfileNameInputMode.CAPTURE:
+                await self.capture_profile_naming(event)
+                return
 
         if self.profile_deleting_active:
             if await self.profile_deleting_2(event):
@@ -2488,7 +2527,10 @@ class ConfigurationApp(App[None]):
             case Command.PROFILE_CREATE_PARTIAL:  # show profile naming Input box
                 if self.command_progress == CommandProgress.WAITING_FOR_USER_2:
                     event.prevent_default()
-                    await self._command_dispatcher_forward()
+                    if self.partial_profile_has_checks():
+                        await self._command_dispatcher_forward()
+                    else:
+                        self.update_instruction("Select at least one property.")
 
             case Command.DEVICE_COMPARE:  # compare mismatched models
                 if (
