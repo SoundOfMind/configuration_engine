@@ -17,10 +17,10 @@ class ProfileWriter:
     ) -> None:
         document = {
             "version": profile.version,
+            "partial_profile": profile.partial_profile,
             "vendor": profile.vendor,
             "model": profile.model,
             "values": profile.values,
-            "partial_profile": profile.partial_profile,
         }
 
         with Path(path).open(

@@ -98,6 +98,12 @@ Screen {
     min-height: 0;
 }
 
+#partial-profile-selection {
+    display: none;
+    height: 1fr;
+    min-height: 0;
+}
+
 #help-view {
     display: none;
     height: 1fr;
@@ -131,6 +137,12 @@ Screen {
 
 .instruction-error {
     color: orange;
+}
+
+#partial-profile-selection Checkbox:focus > .toggle--label {
+    color: $text;
+    background: transparent;
+    text-style: none;
 }
 
 Button.-style-default {

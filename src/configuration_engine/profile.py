@@ -9,6 +9,8 @@ from configuration_engine.profile_difference import (
     PropertyDifference,
 )
 
+CURRENT_PROFILE_VERSION = 1
+
 
 @dataclass(frozen=True, slots=True)
 class Profile:
@@ -17,7 +19,7 @@ class Profile:
     vendor: str | None
     model: str | None
     values: dict[str, Any]
-    version: int = 1
+    version: int = CURRENT_PROFILE_VERSION
     partial_profile: int = 0
 
     @classmethod
