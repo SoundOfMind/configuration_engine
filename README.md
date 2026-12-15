@@ -75,19 +75,28 @@ No administrator privileges are required. The installer does not permanently cha
 
 #### Development installation
 
-If you want to develop Configuration Engine or create your own variants, clone the repository instead of using the standard installer: FIXME - Do standard install and python -m pip install -e ".[dev]" ????????????????
+If you want to develop Configuration Engine or create your own variants, clone the repository and install the development dependencies.
 
-    git clone https://github.com/SoundOfMind/configuration_engine.git
+Clone the repository:
 
-    cd configuration_engine
+```powershell
+git clone https://github.com/SoundOfMind/configuration_engine.git
+cd configuration_engine
+```
 
 Create the development virtual environment:
 
-    python -m venv .venv
+```powershell
+python -m venv .venv
+```
 
-Install Configuration Engine with the development dependencies:
+Install Configuration Engine and its development dependencies:
 
-    python -m pip install -e ".[dev]"
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+This installs the normal Configuration Engine dependencies together with the development tools, including pytest, Ruff, and mypy.
 
 ### Linux
 
@@ -177,16 +186,35 @@ The default Windows location is:
 
 You may select another configuration directory during setup.
 
-Configuration Engine then asks for:
+### Home Assistant connection
 
-- MQTT host FIXME - homeassistant.local if DHCP - ADD option to interface
-- MQTT port
-- MQTT username
-- MQTT password
+Configuration Engine first establishes a connection to Home Assistant.
 
-For a typical Home Assistant/Zigbee2MQTT installation, the MQTT credentials can be found in the Zigbee2MQTT configuration. Installing Studio Code Server in Home Assistant allows exposing these credentials in the zigbee2mqtt configuration.yaml file.
+You can use automatic discovery, which searches for the Home Assistant service advertised on your local network. If discovery succeeds, Configuration Engine displays the discovered address and confirms that Home Assistant responded.
 
-If your Home Assistant or Zigbee2MQTT installation is arranged differently, use the appropriate credentials for your environment.
+If automatic discovery is unsuccessful, you can retry discovery or enter the connection details manually.
+
+Manual configuration requires:
+
+- **IP address:** Home Assistant IPv4 or IPv6 address.
+- **HTTP port:** Home Assistant web interface port.
+
+### MQTT connection
+
+Configuration Engine then asks for the MQTT connection details used to communicate with Zigbee2MQTT:
+
+- **MQTT host:** Address of the MQTT broker.
+- **MQTT port:** MQTT broker port (typically `1883`).
+- **MQTT username:** Username configured for MQTT access.
+- **MQTT password:** Corresponding password.
+
+Use **Test Connection** to verify the MQTT settings before continuing.
+
+Configuration Engine displays a summary of the selected configuration directory and connection settings before saving.
+
+For a typical Home Assistant/Zigbee2MQTT installation, MQTT credentials can be found in the Zigbee2MQTT configuration. Installing Studio Code Server in Home Assistant allows access to the `configuration.yaml` file.
+
+If your Home Assistant or Zigbee2MQTT installation is arranged differently, use the appropriate connection details for your environment.
 
 Configuration Engine stores configuration and credentials separately:
 
@@ -196,7 +224,7 @@ Configuration Engine stores configuration and credentials separately:
 
 The MQTT password is not stored in `config.yaml`.
 
-The credentials file (which contains MQTT password) is protected as read-only by Configuration Engine.
+The credentials file (which contains the MQTT password) is protected as read-only by Configuration Engine.
 
 ## Using Configuration Engine
 
@@ -221,6 +249,18 @@ Profiles are intended to be reusable. Give them descriptive names that identify 
 For example, a base profile can represent the configuration you want to use for a particular device model. A second profile can represent a variation for a particular installation or use case.
 
 Profiles are ordinary YAML files and can be backed up or shared.
+
+#### Partial profiles
+
+A partial profile contains a selected subset of the parameters from a device profile. Partial profiles retain the manufacturer and model information from the source profile.
+
+When creating a partial profile, start with an existing profile and select the parameters you want to retain. Configuration Engine saves the selected parameters as a new, ordinary profile.
+
+Partial profiles are identified in the profile listing by a purple `P` marker. The profile name retains the default text color.
+
+Partial profiles are useful when you want to apply only certain settings without changing other device parameters.
+
+They are applied in exactly the same way as any other profile.
 
 ## Device analysis
 

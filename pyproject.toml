@@ -22,7 +22,7 @@ dev = [
     "pytest",
     "ruff",
     "mypy",
-	"types-PyYAML",
+    "types-PyYAML",
 ]
 
 [project.scripts]
