@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from configuration_engine.analysis import Analysis
 from configuration_engine.backend import Backend
@@ -11,6 +12,7 @@ from configuration_engine.configuration_loader import ConfigurationLoader
 from configuration_engine.configuration_paths import credentials_file
 from configuration_engine.credentials import MqttCredentials
 from configuration_engine.credentials_loader import CredentialsLoader
+from configuration_engine.device_compliance import DeviceCompliance
 from configuration_engine.device_definition import DeviceDefinition
 from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
@@ -76,6 +78,7 @@ class ConfigurationEngine:
         self._backend = _backend
         self._profile_applier = ProfileApplier(_backend)
         self._devices: list[DeviceSummary] | None = None
+        self._devices_compliant: dict[str, DeviceCompliance] = {}
 
     def snapshot(
         self,
@@ -243,14 +246,58 @@ class ConfigurationEngine:
             timeout,
         )
 
+    @property
+    def devices_available(self) -> tuple[DeviceSummary, ...]:
+        """Return the current discovered-device inventory."""
+
+        if self._devices is None:
+            return ()
+
+        return tuple(self._devices)
+
+    @property
+    def devices_compliant(self) -> Mapping[str, DeviceCompliance]:
+        """Return manufacturer compliance by model ID."""
+
+        return MappingProxyType(self._devices_compliant)
+
     def devices(
         self,
         timeout: float = 45.0,
     ) -> list[DeviceSummary]:
         """Refresh and return the available devices."""
 
-        self._devices = self._backend.devices(timeout)
+        self._devices = sorted(
+            self._backend.devices(timeout),
+            key=lambda device: (device.friendly_name or device.ieee_address).casefold(),
+        )
+
+        self._refresh_devices_compliance()
+
         return self._devices
+
+    def _refresh_devices_compliance(self) -> None:
+        """Validate manufacturer consistency for each discovered model."""
+
+        self._devices_compliant.clear()
+
+        if self._devices is None:
+            return
+
+        for device in self._devices:
+            if device.model_id in self._devices_compliant:
+                compliance = self._devices_compliant[device.model_id]
+
+                if compliance.valid and compliance.manufacturer != device.manufacturer:
+                    self._devices_compliant[device.model_id] = DeviceCompliance(
+                        manufacturer=compliance.manufacturer,
+                        valid=False,
+                    )
+            else:
+                self._devices_compliant[device.model_id] = DeviceCompliance(
+                    manufacturer=device.manufacturer,
+                    valid=True,
+                )
 
     def definition(
         self,

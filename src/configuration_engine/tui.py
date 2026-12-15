@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Coroutine
-from dataclasses import dataclass, replace
+from collections.abc import Coroutine, Mapping
+from dataclasses import replace
 from enum import IntEnum
 from importlib.resources import files
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 from rich.console import ConsoleRenderable, RichCast
@@ -40,6 +41,7 @@ from configuration_engine.configuration_paths import (
     profiles_directory,
 )
 from configuration_engine.credentials_loader import CredentialsLoader
+from configuration_engine.device_compliance import DeviceCompliance
 from configuration_engine.device_summary import DeviceSummary
 from configuration_engine.first_run import FirstRunScreen
 from configuration_engine.locks import (
@@ -100,12 +102,6 @@ class SelectionListMode(IntEnum):
     DEVICE = 1
     PROFILE_SELECTOR = 2
     PROFILE_BROWSER = 3
-
-
-@dataclass(frozen=True, slots=True)
-class DeviceCompliance:
-    manufacturer: str
-    valid: bool
 
 
 class ExitConfirmationScreen(ModalScreen[bool]):
@@ -215,8 +211,8 @@ class ConfigurationApp(App[None]):
         self.operation_task: asyncio.Task[None] | None = None
         self.exit_confirmation_open = False
         self.application_lock: FileLock | None = None
-        self.devices_available: list[DeviceSummary] = []
-        self.devices_compliant: dict[str, DeviceCompliance] = {}
+        self._device_engine: ConfigurationEngine | None = None
+        self._device_engine_configuration_path: Path | None = None
         self.device_status: dict[str, str] = {}
         self.profiles_available: list[str] = []
         self.profile_list_selected_profile: str = ""
@@ -262,6 +258,38 @@ class ConfigurationApp(App[None]):
 
         return configuration_file(self.configuration_directory)
 
+    def _get_device_engine(self) -> ConfigurationEngine:
+        """Return the device engine for the active configuration."""
+
+        configuration_path = self.configuration_path()
+
+        if (
+            self._device_engine is None
+            or self._device_engine_configuration_path != configuration_path
+        ):
+            self._device_engine = ConfigurationEngine.from_file(configuration_path)
+            self._device_engine_configuration_path = configuration_path
+
+        return self._device_engine
+
+    @property
+    def devices_available(self) -> tuple[DeviceSummary, ...]:
+        """Return the currently discovered devices."""
+
+        if self._device_engine is None:
+            return ()
+
+        return self._device_engine.devices_available
+
+    @property
+    def devices_compliant(self) -> Mapping[str, DeviceCompliance]:
+        """Return manufacturer compliance by model ID."""
+
+        if self._device_engine is None:
+            return MappingProxyType({})
+
+        return self._device_engine.devices_compliant
+
     def _configuration_directory(self) -> Path:
         """Return the initialized configuration directory."""
 
@@ -278,6 +306,35 @@ class ConfigurationApp(App[None]):
         return ProfileRepository(
             profiles_directory(self.configuration_directory),
         )
+
+    def _read_profile(
+        self,
+        repository: ProfileRepository,
+        profile_name: str,
+    ) -> Profile:
+        """Read and normalize a profile using current device information."""
+
+        profile = repository.read(profile_name)
+
+        if profile.model is None:
+            return profile
+
+        compliance = self.devices_compliant.get(profile.model)
+
+        if compliance is None or not compliance.valid:
+            return profile
+
+        if profile.vendor == compliance.manufacturer:
+            return profile
+
+        updated_profile = replace(
+            profile,
+            vendor=compliance.manufacturer,
+        )
+
+        repository.write(profile_name, updated_profile)
+
+        return updated_profile
 
     def make_device_list_item(
         self,
@@ -1162,8 +1219,6 @@ class ConfigurationApp(App[None]):
         self.operation_failed = False
         self.operation_abandoned = False
         self.operation_task = None
-        self.devices_available = []
-        self.devices_compliant.clear()
         self.profiles_available = []
         self.profile_list_selected_profile = ""
         self.profile_compare_first = ""
@@ -1237,7 +1292,7 @@ class ConfigurationApp(App[None]):
         repository = self.profile_repository()
 
         try:
-            profile = repository.read(self.profile_list_selected_profile)
+            profile = self._read_profile(repository, self.profile_list_selected_profile)
         except (
             OSError,
             ValueError,
@@ -1409,9 +1464,9 @@ class ConfigurationApp(App[None]):
 
         try:
             repository = self.profile_repository()
-            first_profile = repository.read(self.profile_compare_first)
+            first_profile = self._read_profile(repository, self.profile_compare_first)
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_READ_WRITE_FINAL)
-            second_profile = repository.read(self.profile_compare_second)
+            second_profile = self._read_profile(repository, self.profile_compare_second)
         except (
             OSError,
             ValueError,
@@ -1460,9 +1515,9 @@ class ConfigurationApp(App[None]):
 
         try:
             repository = self.profile_repository()
-            first_profile = repository.read(self.profile_compare_first)
+            first_profile = self._read_profile(repository, self.profile_compare_first)
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_READ_WRITE_FINAL)
-            second_profile = repository.read(self.profile_compare_second)
+            second_profile = self._read_profile(repository, self.profile_compare_second)
         except (
             OSError,
             ValueError,
@@ -1508,7 +1563,7 @@ class ConfigurationApp(App[None]):
 
         try:
             repository = self.profile_repository()
-            profile = repository.read(self.profile_list_selected_profile)
+            profile = self._read_profile(repository, self.profile_list_selected_profile)
         except (OSError, ValueError) as exc:
             self.show_operation_failure(f"Unable to read profile: {exc}")
             return False
@@ -1585,7 +1640,7 @@ class ConfigurationApp(App[None]):
 
         try:
             repository = self.profile_repository()
-            source_profile = repository.read(self.profile_list_selected_profile)
+            source_profile = self._read_profile(repository, self.profile_list_selected_profile)
 
             if (
                 self.partial_profile_new_profile.lower()
@@ -1960,7 +2015,7 @@ class ConfigurationApp(App[None]):
         if self.compare_device_profile:
             try:
                 repository = self.profile_repository()
-                profile = repository.read(self.compare_device_profile)
+                profile = self._read_profile(repository, self.compare_device_profile)
             except (
                 OSError,
                 ValueError,
@@ -1977,7 +2032,7 @@ class ConfigurationApp(App[None]):
         try:
             engine = ConfigurationEngine.from_file(self.configuration_path())
             repository = self.profile_repository()
-            profile = repository.read(self.compare_device_profile)
+            profile = self._read_profile(repository, self.compare_device_profile)
             device_info = await asyncio.to_thread(
                 engine.info,
                 self.compare_device,
@@ -2053,7 +2108,7 @@ class ConfigurationApp(App[None]):
 
         try:
             repository = self.profile_repository()
-            self.apply_profile_data = repository.read(self.apply_profile)
+            self.apply_profile_data = self._read_profile(repository, self.apply_profile)
         except (OSError, ValueError) as exc:
             self.show_operation_failure(f"Unable to read profile: {exc}")
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_USER_FINAL_ESC)
@@ -2239,36 +2294,29 @@ class ConfigurationApp(App[None]):
     def _load_devices_from_configuration(self) -> list[DeviceSummary]:
         """Load devices from the current configuration."""
 
-        engine = ConfigurationEngine.from_file(self.configuration_path())
-        return list(engine.devices())
+        return self._get_device_engine().devices()
 
     def load_devices(self) -> None:
         """Load and display the available devices."""
 
         load_error: Exception | None = None
+        devices: list[DeviceSummary] = []
 
         try:
             devices = self._load_devices_from_configuration()
-            self.devices_available = sorted(
-                devices,
-                key=lambda device: (device.friendly_name or device.ieee_address).lower(),
-            )
+
         except (
             OSError,
             ValueError,
             RuntimeError,
             TimeoutError,
         ) as exc:
-            self.devices_available = []
             load_error = exc
 
         device_list = self.query_one("#device-inventory-list", ListView)
         device_list.clear()
 
-        for index, device in enumerate(
-            self.devices_available,
-            start=1,
-        ):
+        for index, device in enumerate(devices, start=1):
             device_list.append(self.make_device_list_item(index, device))
 
         command_list = self.query_one("#command-list", ListView)
@@ -2290,7 +2338,7 @@ class ConfigurationApp(App[None]):
                 "Esc: exit Configuration Engine",
                 error=True,
             )
-        elif self.devices_available:
+        elif devices:
             self.update_instruction(
                 "Choose a command.\nR: refresh device list\nEsc: exit Configuration Engine"
             )
@@ -2304,16 +2352,22 @@ class ConfigurationApp(App[None]):
             )
 
     async def refresh_devices(self) -> bool:
-        """Refresh and alphabetize the device list."""
+        """Refresh and display the available devices."""
 
         device_list = self.query_one("#device-inventory-list", ListView)
         devices_had_focus = device_list.has_focus
 
+        selected_name: str = ""
+        if device_list.index is not None:
+            index = device_list.index
+            if 0 <= index < len(self.devices_available):
+                selected_name = (
+                    self.devices_available[index].friendly_name
+                    or self.devices_available[index].ieee_address
+                )
+
         try:
-            devices = sorted(
-                self._load_devices_from_configuration(),
-                key=lambda device: device.friendly_name.casefold(),
-            )
+            self._load_devices_from_configuration()
 
         except (
             OSError,
@@ -2328,15 +2382,7 @@ class ConfigurationApp(App[None]):
 
             return False
 
-        selected_name: str = ""
-        if device_list.index is not None:
-            index = device_list.index
-            if 0 <= index < len(self.devices_available):
-                selected_name = self.devices_available[index].friendly_name
-
         await device_list.clear()
-        self.devices_available = devices
-        self._refresh_devices_compliance()
 
         for number, device in enumerate(self.devices_available, start=1):
             await device_list.append(self.make_device_list_item(number, device))
@@ -2353,7 +2399,7 @@ class ConfigurationApp(App[None]):
         new_index = 0
         if selected_name:
             for index, device in enumerate(self.devices_available):
-                if device.friendly_name == selected_name:
+                if (device.friendly_name or device.ieee_address) == selected_name:
                     new_index = index
                     break
 
@@ -2366,24 +2412,6 @@ class ConfigurationApp(App[None]):
             self.call_after_refresh(device_list.focus)
 
         return True
-
-    def _refresh_devices_compliance(self) -> None:
-        """Validate manufacturer consistency for each discovered model."""
-        self.devices_compliant.clear()
-
-        for device in self.devices_available:
-            if device.model_id in self.devices_compliant:
-                compliance = self.devices_compliant[device.model_id]
-                if compliance.valid and compliance.manufacturer != device.manufacturer:
-                    self.devices_compliant[device.model_id] = replace(
-                        compliance,
-                        valid=False,
-                    )
-            else:
-                self.devices_compliant[device.model_id] = DeviceCompliance(
-                    manufacturer=device.manufacturer,
-                    valid=True,
-                )
 
     async def _handle_device_selection(
         self,

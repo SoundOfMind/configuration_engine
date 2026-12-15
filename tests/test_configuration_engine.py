@@ -9,6 +9,7 @@ from configuration_engine.backend_configuration import BackendConfiguration
 from configuration_engine.configuration import Configuration
 from configuration_engine.configuration_engine import ConfigurationEngine
 from configuration_engine.credentials import MqttCredentials
+from configuration_engine.device_definition import DeviceDefinition
 from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
 from configuration_engine.device_summary import DeviceSummary
@@ -46,6 +47,24 @@ class FakeBackend:
             supported=True,
             interview_state="SUCCESSFUL",
         )
+
+    def definition(
+        self,
+        device: str,
+        timeout: float = 45.0,
+    ) -> DeviceDefinition:
+        del device, timeout
+        raise NotImplementedError
+
+    def set_property(
+        self,
+        device: str,
+        property_name: str,
+        value: object,
+        timeout: float = 45.0,
+    ) -> None:
+        del device, property_name, value, timeout
+        raise NotImplementedError
 
     def snapshot(
         self,
@@ -114,6 +133,34 @@ def test_snapshot_uses_current_device_inventory() -> None:
         "TEST",
         "TEST",
     ]
+
+
+def test_device_compliance_rejects_ambiguous_manufacturer() -> None:
+    devices = [
+        DeviceSummary(
+            friendly_name="Device One",
+            ieee_address="0x1234",
+            manufacturer="Manufacturer A",
+            model_id="SHARED_MODEL",
+            firmware=None,
+        ),
+        DeviceSummary(
+            friendly_name="Device Two",
+            ieee_address="0x5678",
+            manufacturer="Manufacturer B",
+            model_id="SHARED_MODEL",
+            firmware=None,
+        ),
+    ]
+
+    engine = ConfigurationEngine(FakeBackend([devices]))
+
+    engine.devices()
+
+    compliance = engine.devices_compliant["SHARED_MODEL"]
+
+    assert compliance.valid is False
+    assert compliance.manufacturer == "Manufacturer A"
 
 
 def test_info_returns_device_information() -> None:

@@ -111,10 +111,23 @@ class ProfileRepository:
         profile_name: str,
         profile: Profile,
     ) -> None:
-        ProfileWriter.write(
-            profile,
-            self._profile_path(profile_name),
-        )
+        """Write a profile atomically."""
+
+        destination = self._profile_path(profile_name)
+
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent,
+            suffix=".tmp",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+
+        try:
+            ProfileWriter.write(profile, temporary_path)
+            temporary_path.replace(destination)
+        finally:
+            if temporary_path.exists():
+                temporary_path.unlink()
 
     def exists(
         self,
@@ -150,21 +163,9 @@ class ProfileRepository:
         profile_name: str,
         profile: Profile,
     ) -> None:
-        destination = self._profile_path(profile_name)
+        """Write a migrated profile."""
 
-        with tempfile.NamedTemporaryFile(
-            dir=destination.parent,
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-
-        try:
-            ProfileWriter.write(profile, temporary_path)
-            temporary_path.replace(destination)
-        finally:
-            if temporary_path.exists():
-                temporary_path.unlink()
+        self.write(profile_name, profile)
 
     def rename_profile(
         self,

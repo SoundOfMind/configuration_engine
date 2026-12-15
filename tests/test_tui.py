@@ -1,10 +1,13 @@
 import asyncio
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from textual.widgets import Button
 
+from configuration_engine.device_compliance import DeviceCompliance
+from configuration_engine.profile import Profile
+from configuration_engine.profile_repository import ProfileRepository
 from configuration_engine.tui import (
     Command,
     CommandProgress,
@@ -163,3 +166,98 @@ async def _test_exit_requires_explicit_confirmation(
 
 def test_exit_requires_explicit_confirmation(tmp_path: Path) -> None:
     asyncio.run(_test_exit_requires_explicit_confirmation(tmp_path))
+
+
+def test_read_profile_preserves_vendor_for_ambiguous_model(
+    tmp_path: Path,
+) -> None:
+    app = ConfigurationApp()
+    repository = ProfileRepository(tmp_path)
+
+    original_profile = Profile(
+        vendor="Original Manufacturer",
+        model="SHARED_MODEL",
+        values={},
+    )
+    repository.write("Test Profile", original_profile)
+
+    with patch.object(
+        ConfigurationApp,
+        "devices_compliant",
+        new_callable=PropertyMock,
+    ) as compliance_property:
+        compliance_property.return_value = {
+            "SHARED_MODEL": DeviceCompliance(
+                manufacturer="Manufacturer A",
+                valid=False,
+            ),
+        }
+
+        profile = app._read_profile(repository, "Test Profile")
+
+    profile = app._read_profile(repository, "Test Profile")
+
+    assert profile.vendor == "Original Manufacturer"
+    assert repository.read("Test Profile").vendor == "Original Manufacturer"
+
+
+def test_read_profile_corrects_vendor_for_compliant_model(
+    tmp_path: Path,
+) -> None:
+    app = ConfigurationApp()
+    repository = ProfileRepository(tmp_path)
+
+    original_profile = Profile(
+        vendor="Old Manufacturer",
+        model="KNOWN_MODEL",
+        values={},
+    )
+    repository.write("Test Profile", original_profile)
+
+    with patch.object(
+        ConfigurationApp,
+        "devices_compliant",
+        new_callable=PropertyMock,
+    ) as compliance_property:
+        compliance_property.return_value = {
+            "KNOWN_MODEL": DeviceCompliance(
+                manufacturer="Correct Manufacturer",
+                valid=True,
+            ),
+        }
+
+        profile = app._read_profile(repository, "Test Profile")
+
+    assert profile.vendor == "Correct Manufacturer"
+    assert repository.read("Test Profile").vendor == "Correct Manufacturer"
+
+
+def test_read_profile_migrates_version_and_corrects_vendor(
+    tmp_path: Path,
+) -> None:
+    app = ConfigurationApp()
+    repository = ProfileRepository(tmp_path)
+
+    profile_path = tmp_path / "Legacy Profile.yaml"
+    profile_path.write_text(
+        "vendor: Old Manufacturer\nmodel: KNOWN_MODEL\nvalues:\n  oldProperty: value\n",
+        encoding="utf-8",
+    )
+
+    with patch.object(
+        ConfigurationApp,
+        "devices_compliant",
+        new_callable=PropertyMock,
+    ) as compliance_property:
+        compliance_property.return_value = {
+            "KNOWN_MODEL": DeviceCompliance(
+                manufacturer="Correct Manufacturer",
+                valid=True,
+            ),
+        }
+
+        profile = app._read_profile(repository, "Legacy Profile")
+
+    assert profile.vendor == "Correct Manufacturer"
+    assert profile.version == 1
+    assert repository.read("Legacy Profile") == profile
