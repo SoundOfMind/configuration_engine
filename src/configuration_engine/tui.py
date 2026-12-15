@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar
 
 from rich.console import ConsoleRenderable, RichCast
+from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -538,8 +539,30 @@ class ConfigurationApp(App[None]):
         await selection_list.clear()
         self.selection_list_mode = mode
 
+        repository = None
+        if mode in (
+            SelectionListMode.PROFILE_BROWSER,
+            SelectionListMode.PROFILE_SELECTOR,
+        ):
+            repository = self.profile_repository()
+
         for item in items:
-            await selection_list.append(ListItem(Label(item)))
+            label: str | Text = item
+
+            if repository is not None:
+                try:
+                    profile = repository.read(item)
+                    if profile.partial_profile:
+                        label = Text.assemble(
+                            ("P", "white on purple"),
+                            " ",
+                            item,
+                        )
+
+                except OSError, ValueError:
+                    pass
+
+            await selection_list.append(ListItem(Label(label)))
 
         if items:
             selection_list.index = 0
@@ -1675,6 +1698,11 @@ class ConfigurationApp(App[None]):
                 overwrite=True,
             )
 
+            self.profiles_available = sorted(repository.list(), key=str.casefold)
+            await self._populate_selection_list(
+                self.profiles_available,
+                SelectionListMode.PROFILE_BROWSER,
+            )
         except (OSError, ValueError) as exc:
             self.show_operation_failure(f"Partial profile save failed: {exc}")
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_USER_FINAL_ESC)
@@ -1978,6 +2006,11 @@ class ConfigurationApp(App[None]):
             repository = self.profile_repository()
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_READ_WRITE_FINAL)
             repository.write(self.capture_profile_name, profile)
+            self.profiles_available = sorted(repository.list(), key=str.casefold)
+            await self._populate_selection_list(
+                self.profiles_available,
+                SelectionListMode.PROFILE_BROWSER,
+            )
         except (
             ValueError,
             OSError,
