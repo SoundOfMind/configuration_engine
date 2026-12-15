@@ -753,7 +753,7 @@ class ConfigurationApp(App[None]):
                         self.update_command_title(
                             self.active_command.name,
                             self.profile_list_selected_profile,
-                            self.partial_profile_new_profile
+                            self.partial_profile_new_profile,
                         )
 
                         await self.save_partial_profile()
@@ -1356,7 +1356,6 @@ class ConfigurationApp(App[None]):
             profile_list.index = 0
 
         if not await self.show_profile():
-            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             self._command_dispatcher_progress(CommandProgress.WAITING_FOR_USER_FINAL_ESC)
 
     async def profile_deleting_1(self, event: events.Key) -> None:
@@ -1372,6 +1371,8 @@ class ConfigurationApp(App[None]):
     async def profile_deleting_2(self, event: events.Key) -> bool:
         """Execute profile deletion."""
 
+        self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
+
         if event.key == "escape":
             event.prevent_default()
             self.profile_deleting_active = False
@@ -1385,7 +1386,6 @@ class ConfigurationApp(App[None]):
             return False
 
         event.prevent_default()
-
         profile_name = self.profile_list_selected_profile
 
         try:
@@ -1587,7 +1587,10 @@ class ConfigurationApp(App[None]):
             repository = self.profile_repository()
             source_profile = repository.read(self.profile_list_selected_profile)
 
-            if self.partial_profile_new_profile.lower() == self.profile_list_selected_profile.lower():
+            if (
+                self.partial_profile_new_profile.lower()
+                == self.profile_list_selected_profile.lower()
+            ):
                 raise ValueError("A partial profile cannot overwrite its source profile.")
 
             selection = self.query_one("#partial-profile-selection", VerticalScroll)
@@ -1830,7 +1833,6 @@ class ConfigurationApp(App[None]):
             repository.validate_profile_name(profile_name)
         except ValueError as exc:
             event.prevent_default()
-            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             self.update_instruction(
                 f"Invalid profile name: {exc}",
                 error=True,
@@ -1857,8 +1859,8 @@ class ConfigurationApp(App[None]):
                     "use a new name and press Enter OR press Esc."
                 )
         else:
-            self.partial_profile_new_profile = profile_name
             self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
+            self.partial_profile_new_profile = profile_name
             await self._command_dispatcher_forward()
 
         event.prevent_default()
@@ -1868,6 +1870,7 @@ class ConfigurationApp(App[None]):
 
         if event.key == "escape":
             event.prevent_default()
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             await self._command_dispatcher_backward()
             return
 
@@ -1891,6 +1894,7 @@ class ConfigurationApp(App[None]):
 
         if repository.exists(profile_name):
             if self.capture_profile_name == profile_name:  # overwrite existing profile
+                self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
                 await self._command_dispatcher_forward()
             else:
                 self.capture_profile_name = profile_name
@@ -1901,6 +1905,7 @@ class ConfigurationApp(App[None]):
                 )
         else:
             self.capture_profile_name = profile_name
+            self.profile_name_input_mode = ProfileNameInputMode.INACTIVE
             await self._command_dispatcher_forward()
 
         event.prevent_default()
