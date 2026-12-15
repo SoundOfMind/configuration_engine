@@ -28,7 +28,7 @@ class Profile:
         snapshot: DeviceSnapshot,
         vendor: str | None = None,
         model: str | None = None,
-        version: int = 1,
+        version: int = CURRENT_PROFILE_VERSION,
         partial_profile: int = 0,
     ) -> Profile:
         """Create a profile from a device snapshot."""
