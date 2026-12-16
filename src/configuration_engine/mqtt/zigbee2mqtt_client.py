@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import errno
 import json
+import socket
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -39,6 +41,40 @@ class Zigbee2MqttClient:
         self._client.on_disconnect = self._on_disconnect
         self._client.on_message = self._on_message
 
+    def _connection_error_message(self, exc: OSError) -> str:
+        """Return a user-friendly explanation of an MQTT connection error."""
+
+        if isinstance(exc, socket.gaierror):
+            explanation = (
+                "The broker hostname could not be resolved. "
+                "Check the hostname and DNS settings."
+            )
+        elif exc.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+            explanation = (
+                "The broker address is unreachable. "
+                "Check the host address and network connection."
+            )
+        elif exc.errno in (
+            errno.ECONNREFUSED,
+            10061,  # Windows WSAECONNREFUSED
+        ):
+            explanation = (
+                "The broker refused the connection. "
+                "Check that MQTT is running and listening on this port."
+            )
+        elif exc.errno == errno.ETIMEDOUT:
+            explanation = (
+                "The broker did not respond before the connection timed out. "
+                "Check the broker and network."
+            )
+        else:
+            explanation = f"Network error: {exc}"
+
+        return (
+            f"Unable to connect to MQTT broker at "
+            f"{self._host}:{self._port}. {explanation}"
+        )
+
     def connect(self, timeout: float = 5.0) -> None:
         """Connect to the MQTT broker."""
 
@@ -56,7 +92,38 @@ class Zigbee2MqttClient:
                 raise TimeoutError(f"MQTT connection timed out after {timeout} seconds.")
 
             if self._connection_error is not None:
-                raise ConnectionError(f"MQTT broker rejected connection: {self._connection_error}")
+                reason = self._connection_error.casefold()
+
+                if "not authorized" in reason or "not authorised" in reason:
+                    explanation = (
+                        "The broker rejected the login or authorization. "
+                        "Check the MQTT username and password."
+                    )
+                elif "bad user name" in reason or "bad username" in reason:
+                    explanation = (
+                        "The broker rejected the username or password. "
+                        "Check your MQTT credentials."
+                    )
+                else:
+                    explanation = (
+                        f"The broker rejected the connection: "
+                        f"{self._connection_error}"
+                    )
+
+                raise ConnectionError(
+                    f"Unable to connect to MQTT broker at "
+                    f"{self._host}:{self._port}. {explanation}"
+                )
+
+        except OSError as exc:
+            self._client.loop_stop()
+
+            if self._connection_error is not None:
+                raise
+
+            raise ConnectionError(
+                self._connection_error_message(exc)
+            ) from exc
 
         except Exception:
             self._client.loop_stop()
