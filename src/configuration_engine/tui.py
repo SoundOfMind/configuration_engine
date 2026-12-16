@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Coroutine, Mapping
 from dataclasses import replace
 from enum import IntEnum
@@ -53,6 +54,8 @@ from configuration_engine.profile import Profile
 from configuration_engine.profile_difference import ProfileApplyResult
 from configuration_engine.profile_repository import ProfileRepository
 from configuration_engine.settings import SettingsScreen
+
+logger = logging.getLogger("configuration_engine")
 
 
 class Command(IntEnum):
@@ -176,6 +179,75 @@ class ExitConfirmationScreen(ModalScreen[bool]):
         """Treat Escape as a decision to stay in the application."""
 
         self.dismiss(False)
+
+
+class StartupErrorScreen(ModalScreen[None]):
+    """Display a startup error that requires acknowledgment."""
+
+    ESCAPE_TO_MINIMIZE = False
+
+    BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
+        Binding("escape", "dismiss_error", "Dismiss", show=False),
+    ]
+
+    DEFAULT_CSS = """
+    StartupErrorScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #startup-error-dialog {
+        width: 72;
+        height: auto;
+        border: round $error;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #startup-error-title {
+        height: auto;
+        text-style: bold;
+        color: $error;
+        margin-bottom: 1;
+    }
+
+    #startup-error-message {
+        height: auto;
+        margin-bottom: 1;
+    }
+
+    #startup-error-buttons {
+        height: 3;
+        align: center middle;
+    }
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="startup-error-dialog"):
+            yield Static("Startup Error", id="startup-error-title")
+            yield Static(self.message, id="startup-error-message")
+            with Horizontal(id="startup-error-buttons"):
+                yield Button("OK", id="dismiss", variant="primary")
+
+    def on_mount(self) -> None:
+        """Focus the acknowledgment button."""
+
+        self.query_one("#dismiss", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Dismiss the error after acknowledgment."""
+
+        if event.button.id == "dismiss":
+            self.dismiss()
+
+    def action_dismiss_error(self) -> None:
+        """Allow Escape to dismiss the error."""
+
+        self.dismiss()
 
 
 class ProfileCheckbox(Checkbox):
@@ -2345,6 +2417,7 @@ class ConfigurationApp(App[None]):
             TimeoutError,
         ) as exc:
             load_error = exc
+            logger.exception("Device discovery failed during startup.")
 
         device_list = self.query_one("#device-inventory-list", ListView)
         device_list.clear()
@@ -2370,6 +2443,10 @@ class ConfigurationApp(App[None]):
                 "Choose a command. Press R to retry device discovery.\n"
                 "Esc: exit Configuration Engine",
                 error=True,
+            )
+            self.call_after_refresh(
+                self.push_screen,
+                StartupErrorScreen(str(load_error)),
             )
         elif devices:
             self.update_instruction(
