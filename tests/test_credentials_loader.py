@@ -30,11 +30,83 @@ def test_create_and_load_credentials(
     )
 
     assert document == {
+        "credentials_version": 1,
         "mqtt": {
             "username": "test-user",
             "password": "test-password",
         },
     }
+
+
+def test_load_migrates_legacy_credentials(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "credentials.yaml"
+    original = {
+        "mqtt": {
+            "username": "old-user",
+            "password": "old-password",
+        },
+    }
+    path.write_text(yaml.safe_dump(original), encoding="utf-8")
+    path.chmod(path.stat().st_mode & ~0o222)
+
+    credentials = CredentialsLoader.load(path)
+
+    migrated = yaml.safe_load(path.read_text(encoding="utf-8"))
+    backup = path.with_name("credentials.yaml.bak")
+
+    assert credentials == MqttCredentials(
+        username="old-user",
+        password="old-password",
+    )
+    assert migrated["credentials_version"] == 1
+    assert migrated["mqtt"] == original["mqtt"]
+
+    assert backup.is_file()
+    assert yaml.safe_load(backup.read_text(encoding="utf-8")) == original
+    assert path.stat().st_mode & 0o222 == 0
+    assert backup.stat().st_mode & 0o222 == 0
+
+
+def test_load_rejects_future_credentials_version(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "credentials.yaml"
+    document = {
+        "credentials_version": 2,
+        "mqtt": {
+            "username": "test-user",
+            "password": "test-password",
+        },
+    }
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+    original_contents = path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="newer than supported"):
+        CredentialsLoader.load(path)
+
+    assert path.read_text(encoding="utf-8") == original_contents
+    assert not path.with_name("credentials.yaml.bak").exists()
+
+
+def test_load_does_not_repeat_migration(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "credentials.yaml"
+    document = {
+        "credentials_version": 1,
+        "mqtt": {
+            "username": "test-user",
+            "password": "test-password",
+        },
+    }
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+    path.chmod(path.stat().st_mode & ~0o222)
+
+    CredentialsLoader.load(path)
+
+    assert not path.with_name("credentials.yaml.bak").exists()
 
 
 def test_create_refuses_to_overwrite(
@@ -191,3 +263,33 @@ def test_save_failure_preserves_original_credentials(
     )
 
     assert temporary_files == []
+
+
+def test_load_replaces_existing_read_only_backup(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "credentials.yaml"
+    backup = path.with_name("credentials.yaml.bak")
+
+    original = {
+        "mqtt": {
+            "username": "old-user",
+            "password": "old-password",
+        },
+    }
+
+    path.write_text(yaml.safe_dump(original), encoding="utf-8")
+    path.chmod(path.stat().st_mode & ~0o222)
+
+    backup.write_text("stale backup\n", encoding="utf-8")
+    backup.chmod(backup.stat().st_mode & ~0o222)
+
+    credentials = CredentialsLoader.load(path)
+
+    assert credentials == MqttCredentials(
+        username="old-user",
+        password="old-password",
+    )
+    assert yaml.safe_load(backup.read_text(encoding="utf-8")) == original
+    assert backup.stat().st_mode & 0o222 == 0
+    assert path.stat().st_mode & 0o222 == 0

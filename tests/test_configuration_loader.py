@@ -89,6 +89,11 @@ def _document() -> dict[str, Any]:
     return {
         "backend": {"name": "zigbee2mqtt"},
         "mqtt": {"host": "192.168.1.24", "port": 1883},
+        "homeassistant": {
+            "auto": True,
+            "host": "",
+            "port": 80,
+        },
         "defaults": {"timeout": 45.0},
         "mqtt_get_properties": {},
     }
@@ -236,12 +241,19 @@ def test_update_rejects_invalid_current_configuration(tmp_path: Path) -> None:
         )
 
 
-def test_load_migrates_legacy_configuration(tmp_path: Path) -> None:
+def test_load_adds_version_to_legacy_configuration(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     original = _document()
     original["mqtt"]["username"] = "mqtt_user"
     original["mqtt"]["password"] = "mqtt_password"
-    original["mqtt_get_properties"] = {"Inovelli": {"VZM31-SN": "levelConfigOnLevel"}}
+    original["homeassistant"] = {
+        "auto": True,
+        "host": "",
+        "port": 80,
+    }
+    original["mqtt_get_properties"] = {
+        "Inovelli": {"VZM31-SN": "levelConfigOnLevel"},
+    }
     _write_configuration(path, original)
 
     configuration = ConfigurationLoader.load(path)
@@ -249,12 +261,8 @@ def test_load_migrates_legacy_configuration(tmp_path: Path) -> None:
     migrated = yaml.safe_load(path.read_text(encoding="utf-8"))
     backup = path.with_name("config.yaml.bak")
 
-    assert migrated["config_version"] == 2
-    assert migrated["homeassistant"] == {
-        "auto": True,
-        "host": "",
-        "port": 80,
-    }
+    assert migrated["config_version"] == 1
+    assert migrated["homeassistant"] == original["homeassistant"]
     assert migrated["mqtt"]["username"] == "mqtt_user"
     assert migrated["mqtt"]["password"] == "mqtt_password"
     assert migrated["mqtt_get_properties"] == original["mqtt_get_properties"]
@@ -272,7 +280,7 @@ def test_load_migrates_legacy_configuration(tmp_path: Path) -> None:
 def test_load_does_not_repeat_migration(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     document = _document()
-    document["config_version"] = 2
+    document["config_version"] = 1
     document["homeassistant"] = {
         "auto": True,
         "host": "",
@@ -288,7 +296,7 @@ def test_load_does_not_repeat_migration(tmp_path: Path) -> None:
 def test_load_rejects_future_configuration_version(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     document = _document()
-    document["config_version"] = 3
+    document["config_version"] = 2
     _write_configuration(path, document)
     original_contents = path.read_text(encoding="utf-8")
 
@@ -299,7 +307,7 @@ def test_load_rejects_future_configuration_version(tmp_path: Path) -> None:
     assert not path.with_name("config.yaml.bak").exists()
 
 
-def test_update_mqtt_get_property_migrates_legacy_configuration(
+def test_update_mqtt_get_property_adds_version_to_legacy_configuration(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "config.yaml"
@@ -313,13 +321,14 @@ def test_update_mqtt_get_property_migrates_legacy_configuration(
         "levelConfigOnLevel",
     )
 
-    migrated = yaml.safe_load(path.read_text(encoding="utf-8"))
+    updated = yaml.safe_load(path.read_text(encoding="utf-8"))
     backup = path.with_name("config.yaml.bak")
 
     assert changed is True
-    assert migrated["config_version"] == 2
-    assert migrated["homeassistant"]["auto"] is True
-    assert migrated["mqtt_get_properties"] == {"Inovelli": {"VZM31-SN": "levelConfigOnLevel"}}
+    assert updated["config_version"] == 1
+    assert updated["mqtt_get_properties"] == {
+        "Inovelli": {"VZM31-SN": "levelConfigOnLevel"},
+    }
     assert yaml.safe_load(backup.read_text(encoding="utf-8")) == original
     assert _is_read_only(path)
     assert _is_read_only(backup)
