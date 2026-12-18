@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -192,4 +193,85 @@ def test_write_atomic_preserves_original_when_validation_fails(
 
     assert path.read_text(encoding="utf-8") == "original content\n"
     assert path.stat().st_mode == original_mode
+    assert list(tmp_path.glob(".config.yaml.*.tmp")) == []
+
+
+def test_replace_file_retries_after_permission_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    destination = tmp_path / "target.txt"
+    replacement = tmp_path / "replacement.txt"
+
+    destination.write_text("old", encoding="utf-8")
+    make_read_only(destination)
+    replacement.write_text("new", encoding="utf-8")
+
+    original_replace = os.replace
+    attempts = 0
+
+    def fail_once(
+        source: Path,
+        target: Path,
+    ) -> None:
+        nonlocal attempts
+        attempts += 1
+
+        if attempts == 1:
+            raise PermissionError("simulated Windows read-only destination")
+
+        original_replace(source, target)
+
+    monkeypatch.setattr(
+        "configuration_engine.file_utils.os.replace",
+        fail_once,
+    )
+
+    replace_file(destination, replacement)
+
+    assert attempts == 2
+    assert destination.read_text(encoding="utf-8") == "new"
+    assert not replacement.exists()
+
+
+def test_write_atomic_cleans_up_after_writer_failure(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("original content\n", encoding="utf-8")
+
+    def writer(temporary: Path) -> None:
+        temporary.write_text("partial content\n", encoding="utf-8")
+        raise OSError("simulated write failure")
+
+    def validator(temporary: Path) -> None:
+        del temporary
+
+    with pytest.raises(OSError, match="simulated write failure"):
+        write_atomic(path, "test", writer, validator)
+
+    assert path.read_text(encoding="utf-8") == "original content\n"
+    assert list(tmp_path.glob(".config.yaml.*.tmp")) == []
+
+
+def test_write_backup_cleans_up_after_write_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("original content\n", encoding="utf-8")
+
+    def fail_fsync(file_descriptor: int) -> None:
+        del file_descriptor
+        raise OSError("simulated backup failure")
+
+    monkeypatch.setattr(
+        "configuration_engine.file_utils.os.fsync",
+        fail_fsync,
+    )
+
+    with pytest.raises(OSError, match="simulated backup failure"):
+        write_backup(path)
+
+    assert not path.with_name("config.yaml.bak").exists()
     assert list(tmp_path.glob(".config.yaml.*.tmp")) == []
