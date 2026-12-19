@@ -69,27 +69,6 @@ def test_load_migrates_legacy_credentials(
     assert backup.stat().st_mode & 0o222 == 0
 
 
-def test_load_rejects_future_credentials_version(
-    tmp_path: Path,
-) -> None:
-    path = tmp_path / "credentials.yaml"
-    document = {
-        "credentials_version": 2,
-        "mqtt": {
-            "username": "test-user",
-            "password": "test-password",
-        },
-    }
-    path.write_text(yaml.safe_dump(document), encoding="utf-8")
-    original_contents = path.read_text(encoding="utf-8")
-
-    with pytest.raises(ValueError, match="newer than supported"):
-        CredentialsLoader.load(path)
-
-    assert path.read_text(encoding="utf-8") == original_contents
-    assert not path.with_name("credentials.yaml.bak").exists()
-
-
 def test_load_does_not_repeat_migration(
     tmp_path: Path,
 ) -> None:

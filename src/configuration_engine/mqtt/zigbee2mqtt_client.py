@@ -46,13 +46,11 @@ class Zigbee2MqttClient:
 
         if isinstance(exc, socket.gaierror):
             explanation = (
-                "The broker hostname could not be resolved. "
-                "Check the hostname and DNS settings."
+                "The broker hostname could not be resolved. Check the hostname and DNS settings."
             )
         elif exc.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
             explanation = (
-                "The broker address is unreachable. "
-                "Check the host address and network connection."
+                "The broker address is unreachable. Check the host address and network connection."
             )
         elif exc.errno in (
             errno.ECONNREFUSED,
@@ -70,10 +68,7 @@ class Zigbee2MqttClient:
         else:
             explanation = f"Network error: {exc}"
 
-        return (
-            f"Unable to connect to MQTT broker at "
-            f"{self._host}:{self._port}. {explanation}"
-        )
+        return f"Unable to connect to MQTT broker at {self._host}:{self._port}. {explanation}"
 
     def connect(self, timeout: float = 5.0) -> None:
         """Connect to the MQTT broker."""
@@ -101,18 +96,13 @@ class Zigbee2MqttClient:
                     )
                 elif "bad user name" in reason or "bad username" in reason:
                     explanation = (
-                        "The broker rejected the username or password. "
-                        "Check your MQTT credentials."
+                        "The broker rejected the username or password. Check your MQTT credentials."
                     )
                 else:
-                    explanation = (
-                        f"The broker rejected the connection: "
-                        f"{self._connection_error}"
-                    )
+                    explanation = f"The broker rejected the connection: {self._connection_error}"
 
                 raise ConnectionError(
-                    f"Unable to connect to MQTT broker at "
-                    f"{self._host}:{self._port}. {explanation}"
+                    f"Unable to connect to MQTT broker at {self._host}:{self._port}. {explanation}"
                 )
 
         except OSError as exc:
@@ -121,9 +111,7 @@ class Zigbee2MqttClient:
             if self._connection_error is not None:
                 raise
 
-            raise ConnectionError(
-                self._connection_error_message(exc)
-            ) from exc
+            raise ConnectionError(self._connection_error_message(exc)) from exc
 
         except Exception:
             self._client.loop_stop()

@@ -199,7 +199,7 @@ class StartupErrorScreen(ModalScreen[None]):
     #startup-error-dialog {
         width: 72;
         height: auto;
-        border: round $error;
+        border: round $warning;
         background: $surface;
         padding: 1 2;
     }
@@ -207,7 +207,7 @@ class StartupErrorScreen(ModalScreen[None]):
     #startup-error-title {
         height: auto;
         text-style: bold;
-        color: $error;
+        color: $warning;
         margin-bottom: 1;
     }
 
