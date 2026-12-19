@@ -6,7 +6,9 @@ Configuration Engine is a deterministic configuration management tool for home a
 
 Rather than manually configuring every similar device through Zigbee2MQTT, Configuration Engine lets you capture a known-good configuration once and reuse it.
 
-## Current status
+Configuration Engine does not create configurations; it reproduces known-good configurations. Device-specific editing belongs in Home Assistant or Zigbee2MQTT.
+
+## Current Status
 
 Version 1.0.0 is the first stable release.
 
@@ -18,143 +20,185 @@ Configuration Engine has been developed and tested on Windows 11 and Ubuntu Linu
 
 Other MQTT brokers or deployment arrangements may work, but they have not been tested as part of this release.
 
-Configuration Engine currently communicates with Zigbee2MQTT through MQTT. It does not replace Zigbee2MQTT or provide a general-purpose device configuration interface.
+Configuration Engine communicates with Zigbee2MQTT through MQTT. It does not replace Zigbee2MQTT or provide a general-purpose interface for changing individual device settings.
 
-## What it does
+## What It Does
 
 Configuration Engine can:
 
-- Discover devices through Zigbee2MQTT
-- Display device information
-- Capture a device's current configuration as a profile
-- Analyze device configuration
-- Compare a device with a profile
-- Compare profiles
-- Apply a profile to another device
-- Verify the resulting configuration
-- List available profiles
-- Rename profiles
-- Delete profiles
-- Refresh the device list
+- Discover devices through Zigbee2MQTT.
+- Display device information.
+- Capture a device's current configuration as a profile.
+- Analyze device configuration.
+- Compare a device with a profile.
+- Compare profiles.
+- Apply a profile to another device.
+- Verify the resulting configuration against observed device state.
+- Create partial profiles from existing profiles.
+- List available profiles.
+- Rename profiles.
+- Delete profiles.
+- Refresh the device list.
 
 The goal is repeatable configuration rather than ad-hoc device editing.
 
 ## Requirements
 
-- Windows 11 or Linux (tested with Ubuntu 26.04)
-- Python 3.14 or newer
-- A working Zigbee2MQTT installation
-- MQTT access to the Zigbee2MQTT broker
+- Windows 11 or Linux.
+- Python 3.14 or newer.
+- Git.
+- A working Zigbee2MQTT installation.
+- MQTT access to the Zigbee2MQTT broker.
 
-For the 1.0.0 release, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
+For Version 1.0.0, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
 
-## Installation
+## First-time Installation
 
 ### Windows
 
-#### Standard installation
+#### Standard Installation
 
 1. Install Git for Windows and Python 3.14 or newer.
+
 2. Open PowerShell and change to the directory where you want Configuration Engine installed.
 
-For example:
+   For example:
 
-    cd "D:\Git Projects"
+   ```text
+   cd "D:\Applications"
+   ```
 
 3. Download the installer:
 
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/SoundOfMind/configuration_engine/main/bootstrap_ce.ps1" -OutFile ".\bootstrap_ce.ps1"
+   ```text
+   Invoke-WebRequest -Uri "https://raw.githubusercontent.com/SoundOfMind/configuration_engine/main/bootstrap_ce.ps1" -OutFile ".\bootstrap_ce.ps1"
+   ```
 
 4. Run the installer:
 
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\bootstrap_ce.ps1"
+   ```text
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\bootstrap_ce.ps1"
+   ```
 
 The installer creates the `configuration_engine` directory in the current directory, creates the Python virtual environment, installs Configuration Engine and its dependencies, and creates a Configuration Engine shortcut on the Windows Desktop.
 
 No administrator privileges are required. The installer does not permanently change the PowerShell execution policy.
 
-#### Development installation
+#### Development Installation
 
-If you want to develop Configuration Engine or create your own variants, clone the repository and install the development dependencies.
+Complete the Standard Installation above first.
 
-Clone the repository:
+From the Configuration Engine repository directory, install the development dependencies:
 
-```powershell
-git clone https://github.com/SoundOfMind/configuration_engine.git
-cd configuration_engine
+```text
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-Create the development virtual environment:
-
-```powershell
-python -m venv .venv
-```
-
-Install Configuration Engine and its development dependencies:
-
-```powershell
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
-```
-
-This installs the normal Configuration Engine dependencies together with the development tools, including pytest, Ruff, and mypy.
+This adds development tools, including pytest, Ruff, and mypy, to the existing installation.
 
 ### Linux
 
-#### Standard installation
+#### Standard Installation
 
-Clone the repository:
+1. Install Git and Python 3.14 or newer.
 
-    git clone https://github.com/SoundOfMind/configuration_engine.git
+2. Choose a directory inside your home directory where you want Configuration Engine installed. A subdirectory such as `~/Applications` is a good choice because the application's default configuration directory is `~/configuration_engine`.
 
-Change to the repository directory:
+3. Open a terminal in the chosen installation directory.
 
-    cd configuration_engine
+4. Download [bootstrap_ce.sh](https://raw.githubusercontent.com/SoundOfMind/configuration_engine/main/bootstrap_ce.sh) into that directory.
 
-Create the virtual environment:
+5. Run the installer:
 
-    python3 -m venv .venv
+   ```text
+   bash bootstrap_ce.sh
+   ```
 
-Install Configuration Engine:
+The installer clones the repository into a new `configuration_engine` directory, creates the Python virtual environment, installs Configuration Engine and its dependencies, and creates an application menu entry. It also creates a Desktop shortcut if a Desktop directory is available.
 
-    .venv/bin/python3 -m pip install -e "."
+The installation directory must be inside your home directory, writable, and must not already contain a `configuration_engine` file or directory. No administrator privileges are required.
 
-Start Configuration Engine:
+#### Development Installation
 
-    .venv/bin/python3 -m configuration_engine.tui
+For a new development installation, run the bootstrap installer with the `--dev` option instead:
 
-#### Development installation
+```text
+bash bootstrap_ce.sh --dev
+```
 
-If you want to develop Configuration Engine or create your own variants, use the same setup with the development dependencies:
+If Configuration Engine is already installed, you can add or refresh the development dependencies from the repository root:
 
-    .venv/bin/python3 -m pip install -e ".[dev]"
+```text
+bash install_ce.sh --dev
+```
+
+This adds development tools, including pytest, Ruff, and mypy, to the existing installation.
 
 ## Updating an Existing Installation
 
-If you already have a Configuration Engine installation, update it from the repository root (e.g. `D:\Git Projects\configuration_engine`).
+Close Configuration Engine before updating.
+
+Update the source code and then refresh the installation as described below. Your configuration data, credentials, and profiles are stored separately from the program files.
 
 ### Windows
 
+From the existing repository root:
+
 For a standard installation:
 
-    git pull
-    .\.venv\Scripts\python.exe -m pip install -e "."
+```text
+git pull
+```
+
+```text
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+```text
+.\install_ce.ps1
+```
 
 For a development installation:
 
-    git pull
-    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```text
+git pull
+```
+
+```text
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+```text
+.\install_ce.ps1
+```
+
+The Python installation command updates Configuration Engine and its dependencies. Running `install_ce.ps1` refreshes the Desktop shortcut and its icon.
 
 ### Linux
 
+From the existing repository root:
+
 For a standard installation:
 
-    git pull
-    .venv/bin/python3 -m pip install -e "."
+```text
+git pull
+```
+
+```text
+bash install_ce.sh
+```
 
 For a development installation:
 
-    git pull
-    .venv/bin/python3 -m pip install -e ".[dev]"
+```text
+git pull
+```
+
+```text
+bash install_ce.sh --dev
+```
+
+The Linux installer refreshes the virtual environment, updates the application installation, and refreshes desktop integration.
 
 ## Starting Configuration Engine
 
@@ -162,35 +206,45 @@ For a development installation:
 
 For a normal installation, use the Configuration Engine Desktop shortcut.
 
-For a development installation, run:
+You can also start the application from the repository root:
 
-    .venv\Scripts\python.exe -m configuration_engine.tui
+```text
+.\.venv\Scripts\python.exe -m configuration_engine.tui
+```
 
 ### Linux
 
-From the repository root:
+Use the Configuration Engine application menu entry or Desktop shortcut.
 
-    .venv/bin/python3 -m configuration_engine.tui
+From the repository root, you can also start the application with:
 
-## First-time setup
+```text
+./run_ce.sh
+```
 
-Start Configuration Engine by double-clicking the CE icon, or with:
-
-    python3 -m configuration_engine.tui
+## First-time Setup
 
 On first startup, Configuration Engine asks where it should store its configuration files.
 
 The default Windows location is:
 
-    %LOCALAPPDATA%\configuration_engine
+```text
+%LOCALAPPDATA%\configuration_engine
+```
+
+On Linux, the default location is:
+
+```text
+~/configuration_engine
+```
 
 You may select another configuration directory during setup.
 
-### Home Assistant connection
+### Home Assistant Connection
 
 Configuration Engine first establishes a connection to Home Assistant.
 
-You can use automatic discovery, which searches for the Home Assistant service advertised on your local network. If discovery succeeds, Configuration Engine displays the discovered address and confirms that Home Assistant responded.
+Automatic discovery searches for the Home Assistant service advertised on your local network. If discovery succeeds, Configuration Engine displays the discovered address and verifies that Home Assistant responds.
 
 If automatic discovery is unsuccessful, you can retry discovery or enter the connection details manually.
 
@@ -199,7 +253,7 @@ Manual configuration requires:
 - **IP address:** Home Assistant IPv4 or IPv6 address.
 - **HTTP port:** Home Assistant web interface port.
 
-### MQTT connection
+### MQTT Connection
 
 Configuration Engine then asks for the MQTT connection details used to communicate with Zigbee2MQTT:
 
@@ -208,23 +262,31 @@ Configuration Engine then asks for the MQTT connection details used to communica
 - **MQTT username:** Username configured for MQTT access.
 - **MQTT password:** Corresponding password.
 
-Use **Test Connection** to verify the MQTT settings before continuing.
+The verified Home Assistant address is initially used as the MQTT host. You can change it if your MQTT broker is located elsewhere.
+
+Use **Test Connection** to verify that the MQTT broker is accessible and the Zigbee2MQTT bridge is online.
+
+Continuing to the next step also tests the MQTT broker connection.
 
 Configuration Engine displays a summary of the selected configuration directory and connection settings before saving.
 
-For a typical Home Assistant/Zigbee2MQTT installation, MQTT credentials can be found in the Zigbee2MQTT configuration. Installing Studio Code Server in Home Assistant allows access to the `configuration.yaml` file.
+For a typical Home Assistant/Zigbee2MQTT installation, the MQTT username and password can be found in the Zigbee2MQTT `configuration.yaml` file. Open that file using your Home Assistant file editor and copy the credentials into the corresponding Configuration Engine fields.
 
-If your Home Assistant or Zigbee2MQTT installation is arranged differently, use the appropriate connection details for your environment.
+The MQTT port is typically `1883` in the tested configuration.
 
 Configuration Engine stores configuration and credentials separately:
 
-    config.yaml
-    credentials.yaml
-    profiles\
+```text
+config.yaml
+credentials.yaml
+profiles/
+```
 
 The MQTT password is not stored in `config.yaml`.
 
-The credentials file (which contains the MQTT password) is protected as read-only by Configuration Engine.
+Configuration files and credentials are protected as read-only files by Configuration Engine.
+
+The `program setup` command can be used later to change the configuration directory and connection settings.
 
 ## Using Configuration Engine
 
@@ -250,11 +312,11 @@ For example, a base profile can represent the configuration you want to use for 
 
 Profiles are ordinary YAML files and can be backed up or shared.
 
-#### Partial profiles
+#### Partial Profiles
 
-A partial profile contains a selected subset of the parameters from a device profile. Partial profiles retain the manufacturer and model information from the source profile.
+A partial profile contains a selected subset of the parameters from another profile. Partial profiles retain the manufacturer and model information from the source profile.
 
-When creating a partial profile, start with an existing profile and select the parameters you want to retain. Configuration Engine saves the selected parameters as a new, ordinary profile.
+To create one, select an existing profile, choose the parameters you want to retain, and save the selection under a new profile name.
 
 Partial profiles are identified in the profile listing by a purple `P` marker. The profile name retains the default text color.
 
@@ -262,97 +324,83 @@ Partial profiles are useful when you want to apply only certain settings without
 
 They are applied in exactly the same way as any other profile.
 
-## Device analysis
+## Device Analysis
 
-The `analyze` operation examines a device and provides recommendations about which properties should be considered part of its configuration.
+The `device analyze` command examines a device and provides recommendations about which properties should be considered part of its configuration.
 
 This is particularly useful when working with a device model that has not previously been encountered by Configuration Engine.
 
-## Applying profiles
+## Applying Profiles
 
 Applying a profile changes device configuration through Zigbee2MQTT.
 
 Use care when selecting the target device and profile.
 
-Some device properties may deliberately be preserved rather than changed. For example, Configuration Engine has logic intended to avoid unintentionally changing certain device-specific settings.
+Only properties included in the selected profile are considered for application. This is particularly useful with partial profiles, which allow selected settings to be applied without changing unrelated properties.
 
-After applying a profile, verify the device and make any required device-specific adjustments through Zigbee2MQTT.
+Some device properties may be identified as preserved rather than included in a profile. For example, if Analyze recognizes a 3-way switch setting as a preserved property, Configuration Engine will avoid including it in the captured profile.
 
-## Example profiles
+After applying a profile, Configuration Engine reads the device state again and verifies the resulting values. A write acknowledgement alone is not considered verification.
 
-The release includes two example profiles:
+If a device-specific property needs adjustment, make that change through Zigbee2MQTT.
 
-- Inovelli VZM31-SN Dimmer Example.yaml
-- Inovelli VZM35-SN 3 Speed Fan Control Example.yaml
-
-These examples demonstrate how Configuration Engine represents reusable device configuration as YAML.
-
-## In-application help
+## In-application Help
 
 Configuration Engine includes help directly in the TUI.
 
-Press `?` to open Help.
+Press `?` to open Help when the application is in a state that permits it. Help is not opened while an operation is executing.
 
 Basic navigation:
 
-- Arrow keys - move within the active list
-- Enter - select the highlighted item
-- Tab / Shift-Tab - switch between Devices and Commands or navigate buttons
-- Esc - go back / cancel
-- `?` - open Help
+- Arrow keys — move within the active list.
+- Enter — select the highlighted item.
+- Tab / Shift-Tab — switch between Devices and Commands or navigate buttons.
+- Esc — go back or cancel.
+- `?` — open Help.
 
 Press `R` to refresh the device list after adding or renaming a device in Zigbee2MQTT.
 
-The complete in-application help also contains setup guidance and examples of common workflows.
+The in-application Help screen includes navigation instructions, available commands, setup guidance, and examples of common workflows.
 
-## Current limitations
+## Current Limitations
 
 Version 1.0.0 is intentionally limited.
 
-- Windows 11 and Ubuntu 26.04 are the only tested operating systems.
-- The tested environment is Home Assistant with Zigbee2MQTT and Mosquitto.
+- Windows 11 and Ubuntu Linux 26.04 are the only tested operating systems.
 - Other MQTT brokers and deployment arrangements have not been tested.
 - Configuration Engine currently focuses on Zigbee2MQTT.
 - Individual device settings are still managed through Zigbee2MQTT.
 - Device-specific behavior may require analysis and manual adjustment.
 - Additional device models and configuration behavior will continue to be evaluated as the project develops.
 
-## Contributing
+## Feedback and Contributions
 
-Configuration Engine 1.0.0 has been tested on Windows 11 and Ubuntu 26.04 with Home Assistant, Zigbee2MQTT, and the Mosquitto MQTT broker.
+Feedback, bug reports, and suggestions are welcome. If you find Configuration Engine useful, we'd love to hear about your experience.
+
+You can report issues, ask questions, or share suggestions through [GitHub Issues](https://github.com/SoundOfMind/configuration_engine/issues) and [GitHub Discussions](https://github.com/SoundOfMind/configuration_engine/discussions).
+
+Contributions are also welcome, particularly from developers interested in expanding Configuration Engine beyond its current tested environment.
+
+## Contributing
 
 Testing and contributions are welcome, particularly from developers who can help expand Configuration Engine beyond the current tested environment.
 
 Areas of interest include:
 
-- macOS support
-- Additional MQTT brokers
-- ZHA (Zigbee Home Automation)
-- Matter
-- Z-Wave
-- Additional device models and profiles
+- macOS support.
+- Additional MQTT brokers.
+- ZHA (Zigbee Home Automation).
+- Matter.
+- Z-Wave.
+- Additional device models and profiles.
 
-If you use Configuration Engine in one of these environments, testing reports and implementation contributions are welcome. The project is being developed so that device ecosystems can be supported through backend/adaptor implementations rather than being tightly coupled to one interface.
+If you use Configuration Engine in one of these environments, testing reports and implementation contributions are welcome.
+
+The project is designed so that device ecosystems can be supported through backend implementations rather than being tightly coupled to one interface.
 
 ## Development
 
-Development dependencies can be installed with:
-
-    python -m pip install -e ".[dev]"
-
-Run the test suite with:
-
-    pytest
-
-Run Ruff:
-
-    ruff check .
-
-Run mypy:
-
-    mypy src
-
-The project uses strict mypy checking.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for development environment setup, project structure, development practices, Git workflow, and quality checks.
 
 ## License
 
