@@ -16,6 +16,8 @@ class ProfileWriter:
         path: str | Path,
     ) -> None:
         document = {
+            "version": profile.version,
+            "partial_profile": profile.partial_profile,
             "vendor": profile.vendor,
             "model": profile.model,
             "values": profile.values,

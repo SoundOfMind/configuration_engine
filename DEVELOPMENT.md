@@ -1,144 +1,277 @@
 # Development Guide
 
-## Prerequisites
+This guide describes how to set up a development environment, work with the Configuration Engine source code, and run the project's quality checks.
 
-- Python 3.14+
-- Git
+## 1. Requirements
 
-## Clone the Repository
+The development environment requires:
 
-```powershell
-git clone https://github.com/<your-account>/configuration_engine.git
+- Python 3.14 or later.
+- Git.
+- PowerShell on Windows or Bash on Linux.
+
+The development dependencies include:
+
+- **pytest** — automated testing.
+- **Ruff** — linting and code formatting.
+- **Mypy** — static type checking.
+- **types-PyYAML** — type information for PyYAML.
+
+## 2. Get the Source Code
+
+Clone the repository:
+
+```text
+git clone https://github.com/SoundOfMind/configuration_engine.git
 cd configuration_engine
 ```
 
-## Create a Virtual Environment - you should see (.venv) at the start of the powershell prompt
+All subsequent commands assume the current directory is the repository root.
 
-```powershell
-python -m venv .venv
+### Windows Development Setup (PowerShell)
+
+Create the virtual environment using the Python launcher:
+
+```text
+py -3.14 -m venv .venv
 ```
 
 Activate it:
 
-**Windows PowerShell**
-
-```powershell
+```text
 .\.venv\Scripts\Activate.ps1
 ```
 
-## Install Dependencies
+If PowerShell prevents script execution, you can activate the environment for the current session with:
 
-```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+
+## 4. Linux Development Setup (Bash)
+
+The Linux installer can create the virtual environment and install the development dependencies.
+
+From the repository root, run:
+
+```text
+./install_ce.sh --dev
+```
+
+Alternatively, create and activate the environment manually:
+
+```text
+python3 -m venv .venv
+```
+
+```text
+source .venv/bin/activate
+```
+
+## 5. Install Development Dependencies
+
+After activating the virtual environment on either platform, install the project in editable mode with its development dependencies:
+
+```text
 python -m pip install -e ".[dev]"
 ```
 
-## Verify the Environment
+Editable installation means changes to the source code are available without reinstalling the package.
 
-```powershell
+If you used the Linux installer with `--dev`, this installation step has already been performed.
+
+Verify the active Python interpreter:
+
+```text
 python --version
-python -m pip --version
 ```
 
-## Run Quality Checks
+Verify that the development tools are available:
 
-```powershell
-ruff check .
-mypy src
-pytest
+```text
+python -m pytest --version
 ```
 
-## Git Workflow
+```text
+python -m ruff --version
+```
 
-Create a feature branch:
+```text
+python -m mypy --version
+```
 
-```powershell
+## 6. Project Structure
+
+The repository is organized around the application source, tests, configuration, and documentation.
+
+- `src/configuration_engine/` — application source code.
+- `tests/` — automated tests.
+- `profiles/` — example and working device profiles.
+- `experiments/` — experimental code and supporting material.
+- `pyproject.toml` — project metadata, dependencies, and tool configuration.
+- `README.md` — project overview and user instructions.
+- `ARCHITECTURE.md` — architectural design and component responsibilities.
+- `PHILOSOPHY.md` — project principles and design philosophy.
+- `ROADMAP.md` — planned work and project direction.
+- `SECURITY.md` — security reporting and handling information.
+
+## 7. Development Practices
+
+### General Guidelines
+
+- Keep components focused on their defined responsibilities.
+- Prefer explicit control flow and clear error handling.
+- Use type annotations for functions, methods, and data structures.
+- Keep backend-specific behavior within backend adapters.
+- Avoid introducing dependencies on a particular backend into the core application.
+- Add or update tests when changing behavior.
+- Keep documentation consistent with the implementation.
+
+### Resource Management
+
+Resources such as files, network connections, MQTT clients, and other external handles must be managed carefully.
+
+Use context managers or `try`/`finally` blocks where appropriate to ensure resources are released, including when exceptions occur.
+
+### Testing Changes
+
+When modifying existing behavior, run the relevant tests first. After making changes, run the complete test suite to check for regressions.
+
+New functionality should include tests covering normal operation, relevant failure conditions, and important edge cases.
+
+## 8. Quality Checks
+
+Run the following checks from the repository root with the virtual environment activated.
+
+### Ruff — Linting
+
+```text
+python -m ruff check .
+```
+
+### Ruff — Formatting
+
+Check formatting without modifying files:
+
+```text
+python -m ruff format --check .
+```
+
+Apply formatting when needed:
+
+```text
+python -m ruff format .
+```
+
+### Mypy — Static Type Checking
+
+Run the project's type checker with the native parser disabled:
+
+```text
+python -m mypy --no-native-parser src
+```
+
+The `--no-native-parser` option is intentional. Use this command rather than the shorter Mypy invocation.
+
+### Pytest — Automated Tests
+
+Run the complete test suite:
+
+```text
+python -m pytest
+```
+
+Run a specific test file when working on a focused change:
+
+```text
+python -m pytest tests/test_configuration_engine.py
+```
+
+## 9. Git Workflow
+
+Configuration Engine development uses feature branches and GitHub pull requests.
+
+Before beginning work, check the current branch and working tree:
+
+```text
+git status
+```
+
+```text
+git branch --show-current
+```
+
+Create a feature branch for the work:
+
+```text
 git switch -c feature/<feature-name>
 ```
 
-Commit small, focused changes.
+Review changes before staging:
 
-Merge back to `main` only after all checks pass.
+```text
+git diff
+```
 
-Development Workflow
-1. Discover
+Stage only the files intended for the commit:
 
-Use small, disposable development code to answer a question.
+```text
+git add <files>
+```
 
-Examples:
+Review the staged changes:
 
-Can we connect to MQTT?
-What does Zigbee2MQTT publish?
-How are writes performed?
-How does a refresh work?
+```text
+git diff --cached
+```
 
-No concern for production quality.
+Commit the changes with a concise description:
 
-2. Understand
+```text
+git commit -m "Describe the change"
+```
 
-Discuss what we learned.
+Before pushing, update the feature branch with the latest `main`:
 
-Separate observations from assumptions.
+```text
+git fetch origin
+```
 
-Yesterday's observation:
+```text
+git merge origin/main
+```
 
-Zigbee2MQTT publishes what appears to be a complete device snapshot.
+Resolve any conflicts and verify the resulting working tree before pushing.
 
-That changed the architecture.
+Push the feature branch:
 
-3. Distill
-Ask:
-What single concept did we just discover?
+```text
+git push -u origin <branch-name>
+```
 
-Yesterday's answer wasn't "MQTT."
+Create a pull request on GitHub with `main` as the base branch. Review and merge the pull request after the required checks pass.
 
-It was
+After merging, update the local `main` branch and delete the local feature branch. If GitHub has not already deleted the remote branch, you can delete it manually.
 
-DeviceSnapshot
+```text
+git switch main
+git pull origin main
+git branch -d <feature-name>
+git push origin --delete <feature-name>
+```
 
-4. Implement
+Do not commit virtual environments, generated caches, local credentials, or other machine-specific files.
 
-Write the smallest production-quality class that captures that concept.
+## 10. Documentation
 
-Every class should have one sentence that describes it.
+Keep documentation updated as the application changes.
 
-For example:
+Before completing a feature or significant refactoring, review whether the change affects:
 
-DeviceSnapshot — "A backend-native snapshot of a device."
-SnapshotParser — "Converts backend JSON into a DeviceSnapshot."
-Zigbee2MqttBackend — "Translates Zigbee2MQTT concepts into engine concepts."
+- `README.md` — user-facing instructions and project overview.
+- `ARCHITECTURE.md` — component responsibilities or system design.
+- `DEVELOPMENT.md` — development setup or workflow.
+- `PHILOSOPHY.md` — project principles.
+- `ROADMAP.md` — planned work and project direction.
+- `SECURITY.md` — security-related guidance.
 
-If I can't describe a class in one sentence, it's probably doing too much.
-
-5.Test
-
-Prefer real data whenever possible.
-
-Yesterday's MQTT payload is worth far more than ten mocked payloads.
-
-6. Commit
-
-Every commit should represent a completed idea.
-
-Not:
-
-"Fixed stuff."
-
-But:
-
-"Add DeviceSnapshot."
-
-or
-
-"Parse Zigbee2MQTT snapshots."
-
----------------------------------------------
-Sprint 2 Complete
-
-✓ Production MQTT client
-✓ Connection management
-✓ Publish / Subscribe / Unsubscribe
-✓ Message dispatch
-✓ Request/response foundation
-✓ Ruff clean
-✓ Mypy clean
-✓ Tests passing
+Documentation should describe the current implementation rather than an earlier design.

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import os
-import stat
-import tempfile
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
@@ -10,8 +9,19 @@ import yaml
 
 from configuration_engine.backend_configuration import BackendConfiguration
 from configuration_engine.configuration import Configuration
+from configuration_engine.file_utils import (
+    make_read_only,
+    require_read_only,
+    write_atomic,
+    write_backup,
+)
+from configuration_engine.homeassistant_configuration import (
+    HomeAssistantConfiguration,
+)
 from configuration_engine.locks import FileLock
 from configuration_engine.mqtt_configuration import MqttConfiguration
+
+CURRENT_CONFIG_VERSION = 1
 
 
 class ConfigurationLoader:
@@ -19,10 +29,53 @@ class ConfigurationLoader:
 
     @staticmethod
     def load(path: str | Path) -> Configuration:
-        """Load application configuration."""
+        """Load application configuration, migrating older versions if needed."""
 
-        document = ConfigurationLoader._read_document(Path(path))
+        configuration_path = Path(path)
+
+        with FileLock(ConfigurationLoader._lock_path(configuration_path)):
+            document = ConfigurationLoader._read_document(configuration_path)
+            document = ConfigurationLoader._migrate_document(
+                configuration_path,
+                document,
+            )
+
         return ConfigurationLoader._from_document(document)
+
+    @staticmethod
+    def _migrate_document(
+        path: Path,
+        document: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Add the current version to legacy configuration documents."""
+
+        version = document.get("config_version", 1)
+
+        if isinstance(version, bool) or not isinstance(version, int):
+            raise TypeError("'config_version' must be an integer.")
+
+        if version > CURRENT_CONFIG_VERSION:
+            raise ValueError(
+                f"Configuration version {version} is newer than "
+                f"supported version {CURRENT_CONFIG_VERSION}."
+            )
+
+        if version < 1:
+            raise ValueError(f"Unsupported configuration version: {version}.")
+
+        if "config_version" in document:
+            return document
+
+        migrated = {
+            "config_version": CURRENT_CONFIG_VERSION,
+            **document,
+        }
+
+        ConfigurationLoader._validate_document(migrated)
+        ConfigurationLoader._write_backup(path)
+        ConfigurationLoader._write_document(path, migrated)
+
+        return migrated
 
     @staticmethod
     def create(
@@ -62,12 +115,12 @@ class ConfigurationLoader:
         """Persist application configuration as an atomic, protected write."""
 
         configuration_path = Path(path)
-        ConfigurationLoader._require_read_only(configuration_path)
+        require_read_only(configuration_path)
 
         document = ConfigurationLoader._to_document(configuration)
 
         with FileLock(ConfigurationLoader._lock_path(configuration_path)):
-            ConfigurationLoader._require_read_only(configuration_path)
+            require_read_only(configuration_path)
             current_document = ConfigurationLoader._read_document(configuration_path)
             ConfigurationLoader._validate_document(current_document)
 
@@ -88,11 +141,19 @@ class ConfigurationLoader:
         """
 
         configuration_path = Path(path)
-        ConfigurationLoader._require_read_only(configuration_path)
+        require_read_only(configuration_path)
 
         with FileLock(ConfigurationLoader._lock_path(configuration_path)):
-            ConfigurationLoader._require_read_only(configuration_path)
+            require_read_only(configuration_path)
             document = ConfigurationLoader._read_document(configuration_path)
+
+            needs_migration = "config_version" not in document
+
+            document = ConfigurationLoader._migrate_document(
+                configuration_path,
+                document,
+            )
+
             ConfigurationLoader._validate_document(document)
 
             properties = document.setdefault("mqtt_get_properties", {})
@@ -105,9 +166,10 @@ class ConfigurationLoader:
 
             current = vendor_properties.get(model)
             if current == property_name:
-                return False
+                return needs_migration
 
-            ConfigurationLoader._write_backup(configuration_path)
+            if not needs_migration:
+                ConfigurationLoader._write_backup(configuration_path)
 
             vendor_properties[model] = property_name
             ConfigurationLoader._write_document(configuration_path, document)
@@ -130,6 +192,14 @@ class ConfigurationLoader:
 
         backend = document["backend"]
         mqtt = document["mqtt"]
+        homeassistant = document.get(
+            "homeassistant",
+            {
+                "auto": True,
+                "host": "",
+                "port": 80,
+            },
+        )
 
         defaults = document.get("defaults", {})
         mqtt_get_properties = document.get("mqtt_get_properties", {})
@@ -138,6 +208,8 @@ class ConfigurationLoader:
             raise TypeError("'defaults' must be a mapping.")
         if not isinstance(mqtt_get_properties, dict):
             raise TypeError("'mqtt_get_properties' must be a mapping.")
+        if not isinstance(homeassistant, dict):
+            raise TypeError("'homeassistant' must be a mapping.")
 
         return Configuration(
             backend=BackendConfiguration(
@@ -146,8 +218,11 @@ class ConfigurationLoader:
             mqtt=MqttConfiguration(
                 host=mqtt["host"],
                 port=mqtt.get("port", 1883),
-                username=mqtt.get("username"),
-                password=mqtt.get("password"),
+            ),
+            homeassistant=HomeAssistantConfiguration(
+                auto=homeassistant.get("auto", True),
+                host=homeassistant.get("host", ""),
+                port=homeassistant.get("port", 80),
             ),
             mqtt_get_properties=mqtt_get_properties,
             timeout=defaults.get("timeout", 45.0),
@@ -156,12 +231,18 @@ class ConfigurationLoader:
     @staticmethod
     def _to_document(configuration: Configuration) -> dict[str, Any]:
         return {
+            "config_version": CURRENT_CONFIG_VERSION,
             "backend": {
                 "name": configuration.backend.name,
             },
             "mqtt": {
                 "host": configuration.mqtt.host,
                 "port": configuration.mqtt.port,
+            },
+            "homeassistant": {
+                "auto": configuration.homeassistant.auto,
+                "host": configuration.homeassistant.host,
+                "port": configuration.homeassistant.port,
             },
             "defaults": {
                 "timeout": configuration.timeout,
@@ -171,13 +252,54 @@ class ConfigurationLoader:
 
     @staticmethod
     def _validate_document(document: dict[str, Any]) -> None:
+        version = document.get("config_version", 1)
+
+        if isinstance(version, bool) or not isinstance(version, int):
+            raise TypeError("'config_version' must be an integer.")
+
+        if version < 1 or version > CURRENT_CONFIG_VERSION:
+            raise ValueError(f"Unsupported configuration version: {version}.")
+
         backend = document.get("backend")
         mqtt = document.get("mqtt")
 
         if not isinstance(backend, dict) or "name" not in backend:
             raise ValueError("Configuration is missing 'backend.name'.")
+
         if not isinstance(mqtt, dict) or "host" not in mqtt:
             raise ValueError("Configuration is missing 'mqtt.host'.")
+
+        homeassistant = document.get("homeassistant")
+
+        if not isinstance(homeassistant, dict):
+            raise TypeError("'homeassistant' must be a mapping.")
+
+        auto = homeassistant.get("auto")
+        host = homeassistant.get("host")
+        port = homeassistant.get("port")
+
+        if not isinstance(auto, bool):
+            raise TypeError("'homeassistant.auto' must be a boolean.")
+
+        if not isinstance(host, str):
+            raise TypeError("'homeassistant.host' must be a string.")
+
+        if isinstance(port, bool) or not isinstance(port, int):
+            raise TypeError("'homeassistant.port' must be an integer.")
+
+        if not 1 <= port <= 65535:
+            raise ValueError("'homeassistant.port' must be between 1 and 65535.")
+
+        if not auto:
+            if not host:
+                raise ValueError("Manual Home Assistant configuration requires an IP address.")
+
+            try:
+                ip_address(host)
+            except ValueError as exc:
+                raise ValueError(
+                    "'homeassistant.host' must be a valid IPv4 or IPv6 address."
+                ) from exc
 
     @staticmethod
     def _lock_path(path: Path) -> Path:
@@ -196,101 +318,28 @@ class ConfigurationLoader:
         if not configuration_path.is_file():
             return
 
-        ConfigurationLoader._make_read_only(configuration_path)
-
-    @staticmethod
-    def _require_read_only(path: Path) -> None:
-        if not path.is_file():
-            raise FileNotFoundError(path)
-
-        mode = stat.S_IMODE(path.stat().st_mode)
-        if mode & 0o222:
-            raise PermissionError(
-                f"Configuration file must be read-only before persistence: {path}"
-            )
-
-    @staticmethod
-    def _make_read_only(path: Path) -> None:
-        current_mode = stat.S_IMODE(path.stat().st_mode)
-        path.chmod(current_mode & ~0o222)
-
-        ConfigurationLoader._require_read_only(path)
-
-    @staticmethod
-    def _make_writable(path: Path) -> None:
-        current_mode = stat.S_IMODE(path.stat().st_mode)
-        path.chmod(current_mode | stat.S_IWUSR)
-
-    @staticmethod
-    def _replace(path: Path, replacement: Path) -> None:
-        """Atomically replace path, handling a read-only Windows destination."""
-
-        try:
-            os.replace(replacement, path)
-        except PermissionError:
-            # Windows may reject replacing a read-only destination. The old
-            # file is protected by the lock, so temporarily clear its write
-            # protection only for the atomic replacement.
-            ConfigurationLoader._make_writable(path)
-            os.replace(replacement, path)
+        make_read_only(configuration_path)
 
     @staticmethod
     def _write_backup(path: Path) -> None:
-        backup = ConfigurationLoader._backup_path(path)
-        temporary = ConfigurationLoader._temporary_path(path, "backup")
+        """Create a read-only backup of the configuration file."""
 
-        try:
-            with path.open("rb") as source, temporary.open("wb") as destination:
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    destination.write(chunk)
-                destination.flush()
-                os.fsync(destination.fileno())
-
-            ConfigurationLoader._make_read_only(temporary)
-            ConfigurationLoader._replace(backup, temporary)
-            ConfigurationLoader._make_read_only(backup)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
+        write_backup(path)
 
     @staticmethod
     def _write_document(path: Path, document: dict[str, Any]) -> None:
-        temporary = ConfigurationLoader._temporary_path(path, "config")
+        """Atomically write a validated, read-only configuration document."""
 
-        try:
+        def writer(temporary: Path) -> None:
             with temporary.open("w", encoding="utf-8", newline="") as stream:
-                yaml.safe_dump(
-                    document,
-                    stream,
-                    sort_keys=False,
-                )
+                yaml.safe_dump(document, stream, sort_keys=False)
                 stream.flush()
                 os.fsync(stream.fileno())
 
-            # Validate the exact YAML bytes that are about to be installed.
+        def validator(temporary: Path) -> None:
             written_document = ConfigurationLoader._read_document(temporary)
             ConfigurationLoader._validate_document(written_document)
 
-            # The installed file must be read-only from the moment it becomes
-            # the canonical configuration file.
-            ConfigurationLoader._make_read_only(temporary)
-            ConfigurationLoader._replace(path, temporary)
-            ConfigurationLoader._make_read_only(path)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
+        write_atomic(path, "config", writer, validator)
 
-        ConfigurationLoader._require_read_only(path)
-
-    @staticmethod
-    def _temporary_path(path: Path, purpose: str) -> Path:
-        file_descriptor, name = tempfile.mkstemp(
-            prefix=f".{path.name}.{purpose}.",
-            suffix=".tmp",
-            dir=path.parent,
-        )
-        os.close(file_descriptor)
-        return Path(name)
+        require_read_only(path)

@@ -82,7 +82,7 @@ def snapshot(
     engine = ConfigurationEngine.from_file(config)
 
     try:
-        snapshot = engine.snapshot(device)
+        info, snapshot = engine.snapshot_with_info(device)
     except ValueError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -90,17 +90,16 @@ def snapshot(
     if not verbose:
         from .snapshot_formatter import SnapshotFormatter
 
-        typer.echo(SnapshotFormatter.format(snapshot))
+        typer.echo(SnapshotFormatter.format(info, snapshot))
         return
 
     typer.echo()
     typer.echo(device)
     typer.echo("=" * len(device))
     typer.echo()
-    typer.echo(f"Backend : {snapshot.backend}")
-
-    if snapshot.model is not None:
-        typer.echo(f"Model   : {snapshot.model}")
+    typer.echo(f"Backend      : {snapshot.backend}")
+    typer.echo(f"Manufacturer : {info.manufacturer}")
+    typer.echo(f"Model        : {info.model_id}")
 
     typer.echo()
 
@@ -279,24 +278,29 @@ def apply(
 
     profile = repository.read(profile_name)
 
-    profile_difference = engine.apply(
+    apply_result = engine.apply(
         device,
         profile,
     )
 
-    if profile_difference.is_empty:
+    difference = apply_result.difference
+
+    if difference.is_empty:
         typer.echo("Profile already matches.")
         typer.echo("No changes required.")
         return
 
-    typer.echo(f"{len(profile_difference.differences)} change(s) applied.")
-    typer.echo()
-
-    for item in profile_difference.differences:
-        typer.echo(f"✓ {item.property_name}: {item.current_value} → {item.desired_value}")
+    for item in difference.differences:
+        typer.echo(f"{item.property_name}: {item.current_value} -> {item.desired_value}")
 
     typer.echo()
-    typer.echo("Profile applied successfully.")
+
+    if apply_result.verified:
+        typer.echo(f"{len(difference.differences)} change(s) applied.")
+        typer.echo("Profile applied and verified successfully.")
+    else:
+        typer.echo(f"{len(difference.differences)} change(s) could not be verified.")
+        typer.echo("The device may not have accepted all requested settings.")
 
 
 @app.command()
@@ -341,7 +345,7 @@ def rename(
         profiles_directory(config.parent),
     )
 
-    repository.rename(
+    repository.rename_profile(
         old_name,
         new_name,
     )
@@ -364,7 +368,7 @@ def delete(
         profiles_directory(config.parent),
     )
 
-    repository.delete(profile_name)
+    repository.delete_profile(profile_name)
 
     typer.echo(f'Profile "{profile_name}" deleted.')
 

@@ -14,22 +14,24 @@ Use R after adding or renaming a device in Zigbee2MQTT.
 The device list cannot be refreshed while a command is executing.
 
 COMMANDS
-profile list       View available profiles
-profiles compare   Compare two profiles
-device info        View device information
-device snapshot    View the current device state
-device analyze     Analyze device configuration
-device capture     Capture a device profile
-device compare     Compare a device with a profile
-device apply       Apply a profile and verify the result
-program setup      Edit Configuration Engine settings
+profile list              View available profiles
+profiles compare          Compare two profiles
+profiles create partial   Create partial profile from a source profile
+device info               View device information
+device snapshot           View the current device state
+device analyze            Analyze device configuration
+device capture            Capture a device profile
+device compare            Compare a device with a profile
+device apply              Apply a profile and verify the result
+program setup             Edit Configuration Engine settings
 
 GENERAL
 Configuration Engine (CE) is designed to work with Home Assistant (HA),
 Zigbee2MQTT, and the Mosquitto MQTT broker.
 
-CE has been tested on Windows. Other operating systems and MQTT
-configurations have not been tested.
+CE has been tested on Windows 11 and Ubuntu Linux 26.04.
+Other operating systems, MQTT brokers, and deployment arrangements
+have not been tested.
 
 CE does not replace Zigbee2MQTT for individual device settings. Keep
 Zigbee2MQTT available when configuring individual devices. Use CE to

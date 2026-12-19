@@ -15,5 +15,5 @@ class DeviceSnapshot:
 
     backend: str
     device_id: str
-    model: str | None
+    model: str
     values: Mapping[str, Any]

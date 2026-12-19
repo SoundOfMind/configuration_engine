@@ -9,6 +9,8 @@ from configuration_engine.profile_difference import (
     PropertyDifference,
 )
 
+CURRENT_PROFILE_VERSION = 1
+
 
 @dataclass(frozen=True, slots=True)
 class Profile:
@@ -17,6 +19,8 @@ class Profile:
     vendor: str | None
     model: str | None
     values: dict[str, Any]
+    version: int = CURRENT_PROFILE_VERSION
+    partial_profile: int = 0
 
     @classmethod
     def from_snapshot(
@@ -24,6 +28,8 @@ class Profile:
         snapshot: DeviceSnapshot,
         vendor: str | None = None,
         model: str | None = None,
+        version: int = CURRENT_PROFILE_VERSION,
+        partial_profile: int = 0,
     ) -> Profile:
         """Create a profile from a device snapshot."""
 
@@ -33,6 +39,8 @@ class Profile:
             vendor=vendor,
             model=snapshot.model if model is None else model,
             values=values,
+            version=version,
+            partial_profile=partial_profile,
         )
 
     def compare(
@@ -53,6 +61,31 @@ class Profile:
                         property_name=property_name,
                         current_value=current_value,
                         desired_value=desired_value,
+                    )
+                )
+
+        return ProfileDifference(differences)
+
+    def compare_all(
+        self,
+        other: Profile,
+    ) -> ProfileDifference:
+        """Compare all properties in both profiles."""
+
+        differences: list[PropertyDifference] = []
+
+        property_names = self.values.keys() | other.values.keys()
+
+        for property_name in sorted(property_names):
+            current_value = self.values.get(property_name)
+            other_value = other.values.get(property_name)
+
+            if current_value != other_value:
+                differences.append(
+                    PropertyDifference(
+                        property_name=property_name,
+                        current_value=current_value,
+                        desired_value=other_value,
                     )
                 )
 

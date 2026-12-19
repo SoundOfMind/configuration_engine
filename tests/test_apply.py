@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from configuration_engine.configuration_engine import ConfigurationEngine
 from configuration_engine.device_definition import DeviceDefinition, DeviceProperty
+from configuration_engine.device_info import DeviceInfo
 from configuration_engine.device_snapshot import DeviceSnapshot
 from configuration_engine.device_summary import DeviceSummary
 from configuration_engine.profile import Profile
@@ -16,14 +17,15 @@ class FakeBackend:
     def snapshot(
         self,
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
-        del vendor
+        del vendor, timeout
         return DeviceSnapshot(
             backend="test",
             device_id=device_id,
-            model="TestModel",
+            model=model,
             values={"testProperty": self.test_property},
         )
 
@@ -37,6 +39,25 @@ class FakeBackend:
                 firmware=None,
             ),
         ]
+
+    def info(
+        self,
+        device_id: str,
+        timeout: float = 45.0,
+    ) -> DeviceInfo:
+        del device_id, timeout
+        return DeviceInfo(
+            friendly_name="test-device",
+            ieee_address="test-ieee-address",
+            manufacturer="Test",
+            model_id="TestModel",
+            firmware=None,
+            network_address=None,
+            power_source=None,
+            type=None,
+            supported=True,
+            interview_state=None,
+        )
 
     def definition(
         self,
@@ -119,16 +140,17 @@ def test_apply_returns_applied_differences() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"
     assert item.desired_value == "new"
 
 
-def test_apply_rejects_vendor_mismatch_without_writing() -> None:
+def test_apply_accepts_vendor_mismatch_when_model_matches() -> None:
     backend = FakeBackend()
     engine = ConfigurationEngine(backend)
 
@@ -136,7 +158,28 @@ def test_apply_rejects_vendor_mismatch_without_writing() -> None:
         vendor="WrongVendor",
         model="TestModel",
         values={
-            "dimmingMode": "Trailing Edge",
+            "testProperty": "new",
+        },
+        version=0,
+    )
+
+    difference = engine.apply("test-device", profile)
+
+    assert backend.set_calls == [
+        ("test-device", "testProperty", "new"),
+    ]
+    assert difference.verified
+
+
+def test_apply_rejects_version_1_vendor_mismatch_without_writing() -> None:
+    backend = FakeBackend()
+    engine = ConfigurationEngine(backend)
+
+    profile = Profile(
+        vendor="WrongVendor",
+        model="TestModel",
+        values={
+            "testProperty": "new",
         },
     )
 
@@ -216,6 +259,27 @@ def test_apply_rejects_profile_with_unknown_model() -> None:
     assert backend.set_calls == []
 
 
+def test_apply_rejects_unsupported_profile_version() -> None:
+    backend = FakeBackend()
+    engine = ConfigurationEngine(backend)
+
+    profile = Profile(
+        vendor="Test",
+        model="TestModel",
+        values={"testProperty": "new"},
+        version=2,
+    )
+
+    try:
+        engine.apply("test-device", profile)
+    except ValueError as exc:
+        assert "unsupported profile version" in str(exc)
+    else:
+        raise AssertionError("Expected unsupported profile version to raise ValueError.")
+
+    assert backend.set_calls == []
+
+
 def test_profile_applier_does_not_write_when_profiles_match() -> None:
     backend = FakeBackend()
     applier = ProfileApplier(backend)
@@ -239,7 +303,8 @@ def test_profile_applier_does_not_write_when_profiles_match() -> None:
         timeout=45.0,
     )
 
-    assert difference.is_empty
+    assert difference.verified
+    assert difference.difference.is_empty
     assert backend.set_calls == []
 
 
@@ -270,9 +335,10 @@ def test_profile_applier_writes_and_verifies_changes() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"
@@ -289,8 +355,9 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
 
     def delayed_snapshot(
         device_id: str,
+        vendor: str,
+        model: str,
         timeout: float = 45.0,
-        vendor: str | None = None,
     ) -> DeviceSnapshot:
         nonlocal snapshot_calls
 
@@ -298,8 +365,9 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
 
         snapshot = original_snapshot(
             device_id,
-            timeout,
             vendor,
+            model,
+            timeout,
         )
 
         if snapshot_calls == 1:
@@ -338,7 +406,8 @@ def test_profile_applier_retries_until_change_is_visible() -> None:
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert difference.verified
+    assert len(difference.difference.differences) == 1
 
 
 def test_profile_applier_returns_remaining_changes_on_timeout(
@@ -388,9 +457,10 @@ def test_profile_applier_returns_remaining_changes_on_timeout(
         ("test-device", "testProperty", "new"),
     ]
 
-    assert len(difference.differences) == 1
+    assert not difference.verified
+    assert len(difference.difference.differences) == 1
 
-    item = difference.differences[0]
+    item = difference.difference.differences[0]
 
     assert item.property_name == "testProperty"
     assert item.current_value == "old"

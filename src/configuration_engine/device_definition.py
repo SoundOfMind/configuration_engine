@@ -12,8 +12,8 @@ class DeviceProperty:
     property: str
     property_type: str
     access: int | None
-    category: str | None
-    description: str | None
+    category: str
+    description: str
     unit: str | None
     values: list[str]
 

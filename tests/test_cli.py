@@ -102,7 +102,7 @@ def test_snapshot_reports_missing_device_without_traceback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeEngine:
-        def snapshot(self, device_id: str) -> NoReturn:
+        def snapshot_with_info(self, device_id: str) -> NoReturn:
             raise ValueError(f'Device "{device_id}" was not found in the Zigbee2MQTT device list.')
 
     monkeypatch.setattr(

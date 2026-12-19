@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import errno
+import socket
 import threading
 
 import pytest
@@ -219,3 +221,109 @@ def test_wait_for_message_receives_message_during_subscribe() -> None:
     assert payload == b'{"devices":["new-device"]}'
     assert fake.subscriptions == ["zigbee2mqtt/bridge/devices"]
     assert fake.unsubscriptions == ["zigbee2mqtt/bridge/devices"]
+
+
+@pytest.mark.parametrize(
+    ("error_number", "expected_message"),
+    [
+        (
+            errno.EHOSTUNREACH,
+            "broker address is unreachable",
+        ),
+        (
+            errno.ENETUNREACH,
+            "broker address is unreachable",
+        ),
+        (
+            errno.ECONNREFUSED,
+            "broker refused the connection",
+        ),
+        (
+            errno.ETIMEDOUT,
+            "connection timed out",
+        ),
+    ],
+)
+def test_connect_translates_network_errors(
+    error_number: int,
+    expected_message: str,
+) -> None:
+    client = Zigbee2MqttClient("192.168.1.41", port=1883)
+
+    fake = FakeMqttClient()
+    fake.loop_stop = lambda: None
+
+    original_error = OSError(error_number, "Original OS error")
+
+    def fail_connect(host: str, port: int) -> None:
+        raise original_error
+
+    fake.connect = fail_connect
+    client._client = fake
+
+    with pytest.raises(ConnectionError) as exc_info:
+        client.connect()
+
+    assert "192.168.1.41:1883" in str(exc_info.value)
+    assert expected_message in str(exc_info.value).casefold()
+    assert exc_info.value.__cause__ is original_error
+
+
+def test_connect_translates_dns_errors() -> None:
+    client = Zigbee2MqttClient("invalid-hostname.example")
+
+    fake = FakeMqttClient()
+    fake.loop_stop = lambda: None
+
+    original_error = socket.gaierror(
+        socket.EAI_NONAME,
+        "Name or service not known",
+    )
+
+    def fail_connect(host: str, port: int) -> None:
+        raise original_error
+
+    fake.connect = fail_connect
+    client._client = fake
+
+    with pytest.raises(ConnectionError) as exc_info:
+        client.connect()
+
+    assert "invalid-hostname.example:1883" in str(exc_info.value)
+    assert "hostname could not be resolved" in str(exc_info.value)
+    assert exc_info.value.__cause__ is original_error
+
+
+def test_connect_reports_broker_authentication_rejection() -> None:
+    client = Zigbee2MqttClient(
+        "192.168.1.11",
+        port=1883,
+        username="test-user",
+        password="test-password",
+    )
+
+    fake = FakeMqttClient()
+
+    def start_loop() -> None:
+        client._on_connect(
+            fake,
+            None,
+            None,
+            "Not authorized",
+            None,
+        )
+
+    fake.connect = lambda host, port: None
+    fake.loop_start = start_loop
+    fake.loop_stop = lambda: None
+
+    client._client = fake
+
+    with pytest.raises(ConnectionError) as exc_info:
+        client.connect()
+
+    message = str(exc_info.value)
+
+    assert "192.168.1.11:1883" in message
+    assert "rejected the login or authorization" in message
+    assert "username and password" in message

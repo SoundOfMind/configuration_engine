@@ -20,6 +20,6 @@ class SnapshotParser:
         return DeviceSnapshot(
             backend="zigbee2mqtt",
             device_id=device_id,
-            model=None,
+            model="",
             values=values,
         )
