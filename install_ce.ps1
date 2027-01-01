@@ -44,8 +44,16 @@ $powerShellPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.ex
 $wshShell = New-Object -ComObject WScript.Shell
 $shortcut = $wshShell.CreateShortcut($shortcutPath)
 
-$shortcut.TargetPath = $powerShellPath
-$shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$launcherPath`""
+$windowsTerminalPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\wt.exe"
+
+if (Test-Path -LiteralPath $windowsTerminalPath -PathType Leaf) {
+    $shortcut.TargetPath = $windowsTerminalPath
+    $shortcut.Arguments = "--window new --size 120,40 powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcherPath`""
+}
+else {
+    $shortcut.TargetPath = $powerShellPath
+    $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$launcherPath`""
+}
 $shortcut.WorkingDirectory = $repositoryPath
 $shortcut.IconLocation = "$iconPath,0"
 $shortcut.Description = "Start Configuration Engine"
