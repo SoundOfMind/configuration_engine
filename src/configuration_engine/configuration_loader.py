@@ -71,6 +71,15 @@ class ConfigurationLoader:
             **document,
         }
 
+        migrated.setdefault(
+            "homeassistant",
+            {
+                "auto": True,
+                "host": "",
+                "port": 80,
+            },
+        )
+
         ConfigurationLoader._validate_document(migrated)
         ConfigurationLoader._write_backup(path)
         ConfigurationLoader._write_document(path, migrated)

@@ -246,11 +246,6 @@ def test_load_adds_version_to_legacy_configuration(tmp_path: Path) -> None:
     original = _document()
     original["mqtt"]["username"] = "mqtt_user"
     original["mqtt"]["password"] = "mqtt_password"
-    original["homeassistant"] = {
-        "auto": True,
-        "host": "",
-        "port": 80,
-    }
     original["mqtt_get_properties"] = {
         "Inovelli": {"VZM31-SN": "levelConfigOnLevel"},
     }
@@ -262,7 +257,12 @@ def test_load_adds_version_to_legacy_configuration(tmp_path: Path) -> None:
     backup = path.with_name("config.yaml.bak")
 
     assert migrated["config_version"] == 1
-    assert migrated["homeassistant"] == original["homeassistant"]
+    assert migrated["homeassistant"] == {
+        "auto": True,
+        "host": "",
+        "port": 80,
+    }
+
     assert migrated["mqtt"]["username"] == "mqtt_user"
     assert migrated["mqtt"]["password"] == "mqtt_password"
     assert migrated["mqtt_get_properties"] == original["mqtt_get_properties"]
