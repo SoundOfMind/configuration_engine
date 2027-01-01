@@ -5,6 +5,7 @@ Write-Host "Configuration Engine Installer" -ForegroundColor Cyan
 Write-Host "================================" -ForegroundColor Cyan
 Write-Host ""
 
+# Check Git
 $gitCommand = Get-Command git -ErrorAction SilentlyContinue
 
 if ($null -eq $gitCommand) {
@@ -17,39 +18,68 @@ if ($null -eq $gitCommand) {
 
 Write-Host "Git:    $($gitCommand.Source)" -ForegroundColor Green
 
-$pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+# Find a working Python installation.
+# Try python first, then the Windows Python Launcher (py).
+$pythonExecutable = $null
+$pythonVersionOutput = $null
+$pythonMajor = 0
+$pythonMinor = 0
 
-if ($null -eq $pythonCommand) {
-    Write-Host "Python was not found." -ForegroundColor Yellow
-    Write-Host "Install Python 3.14 or newer and run this installer again." -ForegroundColor Yellow
-    Write-Host ""
-    Read-Host "Press Enter to close"
-    exit 1
+foreach ($commandName in @("python", "py")) {
+    $candidate = Get-Command $commandName -ErrorAction SilentlyContinue
+
+    if ($null -eq $candidate) {
+        continue
+    }
+
+    # Windows PowerShell 5.1 can treat native stderr as a terminating
+    # error when ErrorActionPreference is Stop. Temporarily allow it.
+    $previousErrorActionPreference = $ErrorActionPreference
+
+    try {
+        $ErrorActionPreference = "Continue"
+        $versionOutput = & $candidate.Source --version 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    catch {
+        $exitCode = 1
+        $versionOutput = $_.Exception.Message
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+
+    $versionText = ($versionOutput | Out-String).Trim()
+
+    if (
+        ($exitCode -eq 0) -and
+        ($versionText -match "^Python\s+(\d+)\.(\d+)")
+    ) {
+        $candidateMajor = [int]$Matches[1]
+        $candidateMinor = [int]$Matches[2]
+
+        if (
+            ($candidateMajor -gt 3) -or
+            (($candidateMajor -eq 3) -and ($candidateMinor -ge 14))
+        ) {
+            $pythonExecutable = $candidate.Source
+            $pythonVersionOutput = $versionText
+            $pythonMajor = $candidateMajor
+            $pythonMinor = $candidateMinor
+            break
+        }
+    }
 }
 
-$pythonVersionOutput = & $pythonCommand.Source --version 2>&1
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Unable to determine the Python version." -ForegroundColor Yellow
+if ($null -eq $pythonExecutable) {
+    Write-Host "Python 3.14 or newer was not found." -ForegroundColor Yellow
+    Write-Host "Install Python and run this installer again." -ForegroundColor Yellow
     Write-Host ""
     Read-Host "Press Enter to close"
     exit 1
 }
 
 Write-Host "Python: $pythonVersionOutput" -ForegroundColor Green
-
-$versionText = $pythonVersionOutput -replace "[^0-9.]", ""
-$versionParts = $versionText.Split(".")
-
-if ($versionParts.Count -lt 2) {
-    Write-Host "Unable to determine the Python version." -ForegroundColor Yellow
-    Write-Host ""
-    Read-Host "Press Enter to close"
-    exit 1
-}
-
-$pythonMajor = [int]$versionParts[0]
-$pythonMinor = [int]$versionParts[1]
 
 if (($pythonMajor -lt 3) -or (($pythonMajor -eq 3) -and ($pythonMinor -lt 14))) {
     Write-Host "Configuration Engine requires Python 3.14 or newer." -ForegroundColor Yellow
@@ -102,7 +132,7 @@ Set-Location $repositoryPath
 
 Write-Host ""
 Write-Host "Creating Python virtual environment..."
-& $pythonCommand.Source -m venv .venv
+& $pythonExecutable -m venv .venv
 
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to create the Python virtual environment."

@@ -10,7 +10,7 @@ Configuration Engine does not create configurations; it reproduces known-good co
 
 ## Current Status
 
-Version 1.0.1 is the first stable release.
+Version 1.0.2 is the first stable release.
 
 Configuration Engine has been developed and tested on Windows 11 and Ubuntu Linux 26.04 with:
 
@@ -50,7 +50,7 @@ The goal is repeatable configuration rather than ad-hoc device editing.
 - A working Zigbee2MQTT installation.
 - MQTT access to the Zigbee2MQTT broker.
 
-For Version 1.0.1, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
+For Version 1.0.2, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
 
 ## First-time Installation
 
@@ -364,7 +364,7 @@ The in-application Help screen includes navigation instructions, available comma
 
 ## Current Limitations
 
-Version 1.0.1 is intentionally limited.
+Version 1.0.2 is intentionally limited.
 
 - Windows 11 and Ubuntu Linux 26.04 are the only tested operating systems.
 - Other MQTT brokers and deployment arrangements have not been tested.
