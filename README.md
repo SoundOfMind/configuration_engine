@@ -10,7 +10,7 @@ Configuration Engine does not create configurations; it reproduces known-good co
 
 ## Current Status
 
-Version 1.0.2 is the first stable release.
+Version 1.0.3 is a stable release.
 
 Configuration Engine has been developed and tested on Windows 11 and Ubuntu Linux 26.04 with:
 
@@ -50,7 +50,7 @@ The goal is repeatable configuration rather than ad-hoc device editing.
 - A working Zigbee2MQTT installation.
 - MQTT access to the Zigbee2MQTT broker.
 
-For Version 1.0.2, the tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
+The tested environment is Home Assistant using Zigbee2MQTT with the Mosquitto MQTT broker.
 
 ## First-time Installation
 
@@ -58,9 +58,11 @@ For Version 1.0.2, the tested environment is Home Assistant using Zigbee2MQTT wi
 
 #### Standard Installation
 
-1. Install Git for Windows and Python 3.14 or newer.
+1. Install Python 3.14 or newer.  Python can be found in the Microsoft Store as "Python Install Manager" or at https://www.python.org/downloads/windows/ by clicking on "Latest Python Install Manager".  Note that python commands may be invoked with py instead of python.
 
-2. Open PowerShell and change to the directory where you want Configuration Engine installed.
+2. Git for Windows can be installed from https://git-scm.com/install/windows.  Click on Git for Windows, usually Git for Windows/x64 Setup.
+
+3. Open PowerShell (type powershell in Search) and change to the directory where you want Configuration Engine installed.
 
    For example:
 
@@ -68,13 +70,13 @@ For Version 1.0.2, the tested environment is Home Assistant using Zigbee2MQTT wi
    cd "D:\Applications"
    ```
 
-3. Download the installer:
+4. Download the installer:
 
    ```text
    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/SoundOfMind/configuration_engine/main/bootstrap_ce.ps1" -OutFile ".\bootstrap_ce.ps1"
    ```
 
-4. Run the installer:
+5. Run the installer:
 
    ```text
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\bootstrap_ce.ps1"
@@ -100,9 +102,17 @@ This adds development tools, including pytest, Ruff, and mypy, to the existing i
 
 #### Standard Installation
 
-1. Install Git and Python 3.14 or newer.
+1. Install Git and Python 3.14 or newer:
 
-2. Choose a directory inside your home directory where you want Configuration Engine installed. A subdirectory such as `~/Applications` is a good choice because the application's default configuration directory is `~/configuration_engine`.
+   ```text
+   sudo apt update
+   ```
+
+   ```text
+   sudo apt install git python3 python3-venv python3-pip
+   ```
+
+2. Choose a directory inside your home directory where you want Configuration Engine installed. The default installation directory is `~/configuration_engine`. Starting from a subdirectory such as `~/Applications` may be a better choice.
 
 3. Open a terminal in the chosen installation directory.
 
@@ -364,7 +374,7 @@ The in-application Help screen includes navigation instructions, available comma
 
 ## Current Limitations
 
-Version 1.0.2 is intentionally limited.
+Version 1.0.3 is intentionally limited.
 
 - Windows 11 and Ubuntu Linux 26.04 are the only tested operating systems.
 - Other MQTT brokers and deployment arrangements have not been tested.
