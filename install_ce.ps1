@@ -48,7 +48,7 @@ $windowsTerminalPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\wt.exe
 
 if (Test-Path -LiteralPath $windowsTerminalPath -PathType Leaf) {
     $shortcut.TargetPath = $windowsTerminalPath
-    $shortcut.Arguments = "--window new --size 120,40 powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcherPath`""
+    $shortcut.Arguments = "--window new --size 120,44 powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcherPath`""
 }
 else {
     $shortcut.TargetPath = $powerShellPath
